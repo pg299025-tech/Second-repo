@@ -1,4 +1,4 @@
-name: Build Ink Glider APK
+name: Build Dead Reckoning APK
 
 on:
   push:
@@ -24,14 +24,32 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Install Capacitor
+      - name: Install Capacitor & Lock Landscape
         run: |
           rm -f package.json package-lock.json
           npm init -y
           npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
-          npx cap init InkGlider com.example.inkglider --web-dir www
+          npx cap init DeadReckoning com.example.deadreckoning --web-dir www
           npx cap add android
           npx cap copy android
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          sed -i 's/android:screenOrientation="[^"]*"//g' "$MANIFEST"
+          python3 -c '
+          from pathlib import Path
+          import re
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          xml = p.read_text(encoding="utf-8")
+          xml_new, count = re.subn(
+              r"(<activity\b[^>]*?android:name=\"(?:\.MainActivity|com\.example\.deadreckoning\.MainActivity)\"[^>]*?)(>)",
+              r"\1 android:screenOrientation=\"sensorLandscape\"\2",
+              xml,
+              count=1,
+              flags=re.S,
+          )
+          if count == 0:
+              xml_new = re.sub(r"(<activity\b)", r"<activity android:screenOrientation=\"sensorLandscape\"", xml, count=1)
+          p.write_text(xml_new, encoding="utf-8")
+          '
 
       - name: Build Debug APK
         run: |
@@ -42,5 +60,5 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: InkGlider-Offline-APK
+          name: DeadReckoning-Landscape-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
