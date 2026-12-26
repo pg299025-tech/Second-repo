@@ -3,176 +3,131 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>STILL LINE</title>
+  <title>DEAD RECKONING</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; touch-action: none; user-select: none; -webkit-user-select: none; }
     html, body {
       width: 100%; height: 100%; overflow: hidden;
-      background: #08090a; color: #d8d2c5;
+      background: #060607; color: #e6dfd2;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
-    .app {
-      position: fixed; inset: 0; display: flex; flex-direction: column;
-      justify-content: space-between; padding: 18px 18px 26px;
-      background: radial-gradient(circle at 50% 42%, #14171a 0%, #070809 78%);
-    }
-    .scanlines {
-      pointer-events: none; position: fixed; inset: 0; z-index: 4;
-      background: repeating-linear-gradient(
-        0deg,
-        rgba(0,0,0,0) 0px,
-        rgba(0,0,0,0) 2px,
-        rgba(0,0,0,0.22) 3px
-      );
-      opacity: 0.65;
-    }
-    .topbar {
-      display: flex; justify-content: space-between; align-items: center;
-      font-size: 13px; letter-spacing: 1.5px; color: #8c8577; z-index: 2;
-    }
-    .led-wrap { display: flex; align-items: center; gap: 8px; }
-    .led {
-      width: 8px; height: 8px; border-radius: 50%;
-      background: #3a2e1a; box-shadow: none; transition: 0.2s;
-    }
-    .led.on {
-      background: #e39b39; box-shadow: 0 0 10px rgba(227,155,57,0.85);
-    }
-    .led.alert {
-      background: #b83a3a; box-shadow: 0 0 12px rgba(184,58,58,0.9);
-    }
-    .viewport {
-      position: relative; flex: 1; margin: 16px 0;
-      border: 1px solid #24272b; border-radius: 8px;
-      background: #0b0c0e; overflow: hidden;
-    }
     canvas { display: block; width: 100%; height: 100%; }
-    .status-line {
-      position: absolute; bottom: 10px; left: 12px; right: 12px;
-      display: flex; justify-content: space-between;
-      font-size: 11px; letter-spacing: 1px; color: #6e6a61;
-      pointer-events: none;
+
+    .hud {
+      position: fixed; top: 14px; left: 14px; right: 14px;
+      display: flex; justify-content: space-between; align-items: center;
+      pointer-events: none; z-index: 5; font-size: 13px; letter-spacing: 1px;
     }
-    .controls { display: flex; flex-direction: column; gap: 12px; z-index: 2; }
-    .listen-btn {
-      width: 100%; padding: 20px 16px;
-      border: 1px solid #35393e; border-radius: 8px;
-      background: #101215; color: #d8d2c5;
-      font-family: inherit; font-size: 15px; font-weight: 700; letter-spacing: 2px;
-      text-align: center; cursor: pointer; transition: background 0.15s, border-color 0.15s;
+    .chip {
+      background: rgba(12, 12, 14, 0.72);
+      border: 1px solid #3a342e; border-radius: 6px;
+      padding: 6px 11px; color: #e6dfd2;
     }
-    .listen-btn.holding {
-      background: #1a1610; border-color: #e39b39; color: #f5c97f;
+    .ammo-row {
+      position: fixed; bottom: 20px; left: 18px; right: 18px;
+      display: flex; justify-content: space-between; align-items: center;
+      z-index: 6; pointer-events: none;
     }
-    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .action-btn {
-      padding: 15px 12px; border: 1px solid #2d3136; border-radius: 8px;
-      background: #0f1113; color: #a7a093;
-      font-family: inherit; font-size: 13px; font-weight: 700; letter-spacing: 1.5px;
-      cursor: pointer; transition: opacity 0.15s, border-color 0.15s, transform 0.15s;
+    .cylinder { display: flex; gap: 7px; }
+    .shell {
+      width: 12px; height: 22px; border-radius: 3px;
+      border: 1px solid #6e5c45; background: #d4a259;
+      box-shadow: 0 0 8px rgba(212,162,89,0.4);
+      transition: background 0.12s, opacity 0.12s;
     }
-    .action-btn:disabled { opacity: 0.32; cursor: default; }
-    .action-btn.ready-clear { border-color: #4f6b57; color: #b9d4bf; }
-    .action-btn.ready-flag { border-color: #7d3c3c; color: #e2a5a5; }
-    .action-btn:active:not(:disabled) { transform: scale(0.98); }
+    .shell.empty {
+      background: transparent; opacity: 0.25; box-shadow: none;
+    }
+    .btns { display: flex; gap: 10px; pointer-events: auto; }
+    .ctrl-btn {
+      padding: 12px 18px; border-radius: 6px;
+      border: 1px solid #594b3b; background: rgba(18, 16, 15, 0.85);
+      color: #f0e6d2; font-family: inherit; font-size: 12px;
+      font-weight: 700; letter-spacing: 1.5px; cursor: pointer;
+    }
+    .ctrl-btn.fire {
+      border-color: #b8423a; background: rgba(92, 22, 18, 0.85);
+    }
+    .ctrl-btn:active { transform: scale(0.96); }
 
     .overlay {
       position: fixed; inset: 0; z-index: 10;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
-      background: #070809; padding: 28px; text-align: center; gap: 18px;
+      background: rgba(6, 6, 7, 0.92); text-align: center; padding: 24px; gap: 14px;
     }
     .hidden { display: none !important; }
-    .title { font-size: 28px; letter-spacing: 6px; color: #e5dfd2; }
-    .sub { font-size: 12px; letter-spacing: 1.5px; color: #757066; max-width: 280px; line-height: 1.7; }
+    h1 { font-size: 28px; letter-spacing: 4px; color: #efe7d8; }
+    .sub { font-size: 12px; letter-spacing: 1.2px; color: #9c9284; max-width: 290px; line-height: 1.6; }
+    .stats { display: flex; gap: 22px; font-size: 13px; color: #d4a259; margin: 6px 0; }
     .start-btn {
-      margin-top: 8px; padding: 14px 36px;
-      border: 1px solid #e39b39; border-radius: 6px;
-      background: transparent; color: #f5c97f;
-      font-family: inherit; font-size: 13px; font-weight: 700; letter-spacing: 2.5px;
+      margin-top: 8px; padding: 14px 32px; border-radius: 6px;
+      border: 1px solid #d4a259; background: transparent; color: #f5d08e;
+      font-family: inherit; font-size: 13px; font-weight: 700; letter-spacing: 2px;
       cursor: pointer;
-    }
-    .blackout {
-      position: fixed; inset: 0; z-index: 20; background: #000;
-      display: flex; align-items: center; justify-content: center;
-      color: #8c2f2f; font-size: 13px; letter-spacing: 3px;
     }
   </style>
 </head>
 <body>
-  <div class="scanlines"></div>
+  <canvas id="game"></canvas>
 
-  <div class="app">
-    <div class="topbar">
-      <div class="led-wrap">
-        <div class="led" id="led"></div>
-        <span id="feedLabel">MIC STANDBY</span>
-      </div>
-      <span id="roomLabel">RM 01</span>
-    </div>
+  <div class="hud">
+    <div class="chip" id="killHud">KILLS 0</div>
+    <div class="chip" id="waveHud">WAVE 1</div>
+    <div class="chip" id="bestHud">BEST 0</div>
+  </div>
 
-    <div class="viewport">
-      <canvas id="scope"></canvas>
-      <div class="status-line">
-        <span id="signalText">NOISE FLOOR: LOW</span>
-        <span id="bestText">BEST: RM 01</span>
-      </div>
-    </div>
-
-    <div class="controls">
-      <button class="listen-btn" id="listenBtn">HOLD TO LISTEN</button>
-      <div class="row">
-        <button class="action-btn" id="clearBtn" disabled>CLEAR</button>
-        <button class="action-btn" id="flagBtn" disabled>OCCUPIED</button>
-      </div>
+  <div class="ammo-row">
+    <div class="cylinder" id="cylinder"></div>
+    <div class="btns">
+      <button class="ctrl-btn" id="reloadBtn">RELOAD</button>
+      <button class="ctrl-btn fire" id="fireBtn">FIRE</button>
     </div>
   </div>
 
   <div class="overlay" id="menuOverlay">
-    <div class="title">STILL LINE</div>
-    <div class="sub">USE HEADPHONES. HOLD TO LISTEN. DECIDE IF THE ROOM IS EMPTY.</div>
-    <button class="start-btn" id="startBtn">BEGIN SHIFT</button>
+    <h1>DEAD RECKONING</h1>
+    <div class="sub">DRAG TO AIM THE BEAM. FIRE BEFORE THEY ENTER THE CIRCLE.</div>
+    <div class="stats"><span id="menuBest">BEST: 0</span></div>
+    <button class="start-btn" id="startBtn">PLAY</button>
   </div>
 
-  <div class="blackout hidden" id="blackout">
-    <span id="blackoutMsg">LINK LOST</span>
+  <div class="overlay hidden" id="overOverlay">
+    <h1>OVERRUN</h1>
+    <div class="sub" id="overMsg">They reached the light.</div>
+    <div class="stats">
+      <span id="finalKills">KILLS: 0</span>
+      <span id="finalBest">BEST: 0</span>
+    </div>
+    <button class="start-btn" id="restartBtn">RETRY</button>
   </div>
 
   <script>
-    const canvas = document.getElementById('scope');
+    const canvas = document.getElementById('game');
     const ctx = canvas.getContext('2d');
-    const led = document.getElementById('led');
-    const feedLabel = document.getElementById('feedLabel');
-    const roomLabel = document.getElementById('roomLabel');
-    const signalText = document.getElementById('signalText');
-    const bestText = document.getElementById('bestText');
-    const listenBtn = document.getElementById('listenBtn');
-    const clearBtn = document.getElementById('clearBtn');
-    const flagBtn = document.getElementById('flagBtn');
+    const killHud = document.getElementById('killHud');
+    const waveHud = document.getElementById('waveHud');
+    const bestHud = document.getElementById('bestHud');
+    const cylinderEl = document.getElementById('cylinder');
+    const reloadBtn = document.getElementById('reloadBtn');
+    const fireBtn = document.getElementById('fireBtn');
     const menuOverlay = document.getElementById('menuOverlay');
+    const overOverlay = document.getElementById('overOverlay');
     const startBtn = document.getElementById('startBtn');
-    const blackout = document.getElementById('blackout');
-    const blackoutMsg = document.getElementById('blackoutMsg');
+    const restartBtn = document.getElementById('restartBtn');
+    const menuBest = document.getElementById('menuBest');
+    const finalKills = document.getElementById('finalKills');
+    const finalBest = document.getElementById('finalBest');
 
-    const BEST_KEY = 'still_line_best_v1';
-    let bestRoom = Number(localStorage.getItem(BEST_KEY) || 1);
-    let room = 1;
-    let isAnomaly = false;
-    let anomalyType = 0; // 0: none, 1: breath, 2: knock/drag, 3: double pulse
-    let holding = false;
-    let listenTime = 0;
-    let unlocked = false;
-    let active = false;
-    let locked = false;
-    let releasePinged = false;
-    let silhouetteAlpha = 0;
-    let silhouetteX = 0.5;
-    let silhouetteScale = 1;
+    const BEST_KEY = 'dead_reckoning_best_v1';
+    let bestKills = Number(localStorage.getItem(BEST_KEY) || 0);
 
-    let W = 0, H = 0, dpr = 1;
+    let W = 0, H = 0, CX = 0, CY = 0, dpr = 1;
     function resize() {
       dpr = Math.min(window.devicePixelRatio || 1, 2);
-      W = canvas.clientWidth = canvas.parentElement.clientWidth;
-      H = canvas.clientHeight = canvas.parentElement.clientHeight;
+      W = canvas.clientWidth = window.innerWidth;
+      H = canvas.clientHeight = window.innerHeight;
+      CX = W * 0.5;
+      CY = H * 0.5;
       canvas.width = Math.floor(W * dpr);
       canvas.height = Math.floor(H * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -180,317 +135,381 @@
     window.addEventListener('resize', resize);
     resize();
 
-    // Procedural WebAudio engine
+    // Procedural WebAudio
     let audioCtx = null;
-    let masterGain = null;
-    let humOsc = null;
-    let humGain = null;
-    let noiseNode = null;
-    let noiseFilter = null;
-    let noiseGain = null;
-    let breathTimer = null;
-
     function initAudio() {
-      if (audioCtx) {
-        if (audioCtx.state === 'suspended') audioCtx.resume();
-        return;
-      }
-      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      masterGain = audioCtx.createGain();
-      masterGain.gain.value = 0.9;
-      masterGain.connect(audioCtx.destination);
-
-      // Room vent hum
-      humOsc = audioCtx.createOscillator();
-      humOsc.type = 'sawtooth';
-      humOsc.frequency.value = 54;
-      const humFilter = audioCtx.createBiquadFilter();
-      humFilter.type = 'lowpass';
-      humFilter.frequency.value = 120;
-      humGain = audioCtx.createGain();
-      humGain.gain.value = 0.008;
-      humOsc.connect(humFilter);
-      humFilter.connect(humGain);
-      humGain.connect(masterGain);
-      humOsc.start();
-
-      // Filtered white noise (air / static)
-      const bufSize = audioCtx.sampleRate * 2;
-      const buffer = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
-      noiseNode = audioCtx.createBufferSource();
-      noiseNode.buffer = buffer;
-      noiseNode.loop = true;
-      noiseFilter = audioCtx.createBiquadFilter();
-      noiseFilter.type = 'bandpass';
-      noiseFilter.frequency.value = 600;
-      noiseFilter.Q.value = 0.8;
-      noiseGain = audioCtx.createGain();
-      noiseGain.gain.value = 0.005;
-      noiseNode.connect(noiseFilter);
-      noiseFilter.connect(noiseGain);
-      noiseGain.connect(masterGain);
-      noiseNode.start();
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
     }
-
-    function playAnomalyBurst() {
-      if (!audioCtx || !isAnomaly || !holding || !active) return;
+    function sfxShot() {
+      if (!audioCtx) return;
       const now = audioCtx.currentTime;
-      if (anomalyType === 1) {
-        // Low breathy swell
-        const osc = audioCtx.createOscillator();
-        const g = audioCtx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(72, now);
-        osc.frequency.exponentialRampToValueAtTime(51, now + 0.75);
-        g.gain.setValueAtTime(0.0001, now);
-        g.gain.exponentialRampToValueAtTime(0.085, now + 0.25);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.8);
-        osc.connect(g);
-        g.connect(masterGain);
-        osc.start(now);
-        osc.stop(now + 0.85);
-      } else if (anomalyType === 2) {
-        // Faint dull knock/drag
-        const osc = audioCtx.createOscillator();
-        const g = audioCtx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(118, now);
-        osc.frequency.exponentialRampToValueAtTime(38, now + 0.14);
-        g.gain.setValueAtTime(0.14, now);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
-        osc.connect(g);
-        g.connect(masterGain);
-        osc.start(now);
-        osc.stop(now + 0.18);
-      } else {
-        // Double heartbeat
-        for (const offset of [0, 0.22]) {
-          const osc = audioCtx.createOscillator();
-          const g = audioCtx.createGain();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(62, now + offset);
-          osc.frequency.exponentialRampToValueAtTime(34, now + offset + 0.12);
-          g.gain.setValueAtTime(0.12, now + offset);
-          g.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.15);
-          osc.connect(g);
-          g.connect(masterGain);
-          osc.start(now + offset);
-          osc.stop(now + offset + 0.16);
-        }
-      }
+      // Punch
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(160, now);
+      osc.frequency.exponentialRampToValueAtTime(36, now + 0.14);
+      g.gain.setValueAtTime(0.28, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      osc.connect(g); g.connect(audioCtx.destination);
+      osc.start(now); osc.stop(now + 0.18);
+      // Noise crack
+      const buf = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.12, audioCtx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+      const n = audioCtx.createBufferSource();
+      n.buffer = buf;
+      const ng = audioCtx.createGain();
+      ng.gain.value = 0.2;
+      n.connect(ng); ng.connect(audioCtx.destination);
+      n.start(now);
     }
-
-    function playReleaseTap() {
+    function sfxDry() {
       if (!audioCtx) return;
       const now = audioCtx.currentTime;
       const osc = audioCtx.createOscillator();
       const g = audioCtx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(185, now);
-      osc.frequency.exponentialRampToValueAtTime(60, now + 0.08);
-      g.gain.setValueAtTime(0.06, now);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
-      osc.connect(g);
-      g.connect(masterGain);
-      osc.start(now);
-      osc.stop(now + 0.1);
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(720, now);
+      g.gain.setValueAtTime(0.05, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+      osc.connect(g); g.connect(audioCtx.destination);
+      osc.start(now); osc.stop(now + 0.05);
     }
-
-    function formatRoom(n) {
-      return `RM ${String(n).padStart(2, '0')}`;
-    }
-
-    function setupRoom() {
-      listenTime = 0;
-      unlocked = false;
-      locked = false;
-      releasePinged = false;
-      clearBtn.disabled = true;
-      flagBtn.disabled = true;
-      clearBtn.classList.remove('ready-clear');
-      flagBtn.classList.remove('ready-flag');
-      roomLabel.textContent = formatRoom(room);
-      bestText.textContent = `BEST: ${formatRoom(bestRoom)}`;
-
-      const chance = room <= 2 ? 0.0 : Math.min(0.68, 0.35 + room * 0.03);
-      isAnomaly = Math.random() < chance;
-      anomalyType = isAnomaly ? (1 + Math.floor(Math.random() * 3)) : 0;
-
-      // Subtle silhouette appears only when NOT holding on late anomalies
-      silhouetteAlpha = (isAnomaly && room >= 5) ? 0.14 : 0;
-      silhouetteX = 0.25 + Math.random() * 0.5;
-      silhouetteScale = 0.85 + Math.min(0.75, room * 0.06);
-
-      signalText.textContent = `NOISE FLOOR: ${room >= 7 ? 'ELEVATED' : 'LOW'}`;
-      if (humOsc) humOsc.frequency.value = 52 + Math.min(18, room * 1.4);
-
-      if (breathTimer) clearInterval(breathTimer);
-      breathTimer = setInterval(() => {
-        if (holding && isAnomaly && active && Math.random() < 0.72) {
-          playAnomalyBurst();
-        }
-      }, anomalyType === 1 ? 1900 : anomalyType === 2 ? 2300 : 1500);
-    }
-
-    function triggerBlackout(msg, resetToOne) {
-      active = false;
-      holding = false;
-      listenBtn.classList.remove('holding');
-      led.classList.remove('on');
-      led.classList.add('alert');
-      feedLabel.textContent = 'FEED SEVERED';
-      blackoutMsg.textContent = msg;
-      blackout.classList.remove('hidden');
-
-      if (navigator.vibrate) navigator.vibrate([120, 60, 180]);
-      if (noiseGain) noiseGain.gain.value = 0.002;
-      if (humGain) humGain.gain.value = 0.002;
-
-      setTimeout(() => {
-        blackout.classList.add('hidden');
-        led.classList.remove('alert');
-        feedLabel.textContent = 'MIC STANDBY';
-        if (resetToOne) room = 1;
-        active = true;
-        setupRoom();
-      }, 1350);
-    }
-
-    function handleDecision(saidOccupied) {
-      if (!active || !unlocked || locked) return;
-      locked = true;
-      const delay = room >= 5 ? 380 : 110;
-      setTimeout(() => {
-        if (saidOccupied === isAnomaly) {
-          room += 1;
-          if (room > bestRoom) {
-            bestRoom = room;
-            localStorage.setItem(BEST_KEY, String(bestRoom));
-          }
-          playReleaseTap();
-          setupRoom();
-        } else {
-          triggerBlackout(isAnomaly ? 'SOMETHING WAS INSIDE' : 'FALSE ALARM — DO NOT PANIC', false);
-        }
-      }, delay);
-    }
-
-    clearBtn.addEventListener('click', () => handleDecision(false));
-    flagBtn.addEventListener('click', () => handleDecision(true));
-
-    function startHold() {
-      if (!active) return;
-      initAudio();
-      holding = true;
-      listenBtn.classList.add('holding');
-      listenBtn.textContent = 'LISTENING...';
-      led.classList.add('on');
-      feedLabel.textContent = 'LIVE AUDIO';
-      if (humGain) humGain.gain.setTargetAtTime(0.055 + Math.min(0.05, room * 0.004), audioCtx.currentTime, 0.12);
-      if (noiseGain) noiseGain.gain.setTargetAtTime(0.028 + Math.min(0.03, room * 0.002), audioCtx.currentTime, 0.12);
-    }
-
-    function endHold() {
-      if (!holding) return;
-      holding = false;
-      listenBtn.classList.remove('holding');
-      listenBtn.textContent = 'HOLD TO LISTEN';
-      led.classList.remove('on');
-      feedLabel.textContent = 'MIC STANDBY';
-      if (humGain && audioCtx) humGain.gain.setTargetAtTime(0.006, audioCtx.currentTime, 0.1);
-      if (noiseGain && audioCtx) noiseGain.gain.setTargetAtTime(0.004, audioCtx.currentTime, 0.1);
-      if (isAnomaly && room >= 4 && !releasePinged) {
-        releasePinged = true;
-        playReleaseTap();
+    function sfxReload() {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      for (let i = 0; i < 3; i++) {
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(320 + i * 110, now + i * 0.11);
+        g.gain.setValueAtTime(0.08, now + i * 0.11);
+        g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.11 + 0.06);
+        osc.connect(g); g.connect(audioCtx.destination);
+        osc.start(now + i * 0.11); osc.stop(now + i * 0.11 + 0.07);
       }
     }
 
-    listenBtn.addEventListener('pointerdown', startHold);
-    window.addEventListener('pointerup', endHold);
-    window.addEventListener('pointercancel', endHold);
+    // Game State
+    const MAX_AMMO = 6;
+    let state = 'menu'; // menu | play | over
+    let aimAngle = -Math.PI * 0.5;
+    let ammo = MAX_AMMO;
+    let reloading = false;
+    let kills = 0;
+    let wave = 1;
+    let flashAlpha = 0;
+    let shake = 0;
+    let spawnTimer = 1.2;
+    let enemies = [];
+    let particles = [];
+    let tracers = [];
 
-    startBtn.addEventListener('click', () => {
+    function updateCylinder() {
+      cylinderEl.innerHTML = '';
+      for (let i = 0; i < MAX_AMMO; i++) {
+        const d = document.createElement('div');
+        d.className = 'shell' + (i >= ammo ? ' empty' : '');
+        cylinderEl.appendChild(d);
+      }
+    }
+    function updateBestUI() {
+      bestHud.textContent = `BEST ${bestKills}`;
+      menuBest.textContent = `BEST: ${bestKills}`;
+      finalBest.textContent = `BEST: ${bestKills}`;
+    }
+    updateBestUI();
+    updateCylinder();
+
+    function resetGame() {
+      ammo = MAX_AMMO;
+      reloading = false;
+      kills = 0;
+      wave = 1;
+      enemies = [];
+      particles = [];
+      tracers = [];
+      spawnTimer = 0.9;
+      flashAlpha = 0;
+      shake = 0;
+      killHud.textContent = 'KILLS 0';
+      waveHud.textContent = 'WAVE 1';
+      updateCylinder();
+    }
+
+    function startGame() {
       initAudio();
+      resetGame();
+      state = 'play';
       menuOverlay.classList.add('hidden');
-      active = true;
-      setupRoom();
+      overOverlay.classList.add('hidden');
+    }
+
+    function gameOver() {
+      state = 'over';
+      if (kills > bestKills) {
+        bestKills = kills;
+        localStorage.setItem(BEST_KEY, String(bestKills));
+      }
+      updateBestUI();
+      finalKills.textContent = `KILLS: ${kills}`;
+      overOverlay.classList.remove('hidden');
+      if (navigator.vibrate) navigator.vibrate([120, 40, 180]);
+    }
+
+    function reload() {
+      if (state !== 'play' || reloading || ammo === MAX_AMMO) return;
+      reloading = true;
+      reloadBtn.textContent = '...';
+      sfxReload();
+      setTimeout(() => {
+        ammo = MAX_AMMO;
+        reloading = false;
+        reloadBtn.textContent = 'RELOAD';
+        updateCylinder();
+      }, 680);
+    }
+
+    function fire() {
+      if (state !== 'play' || reloading) return;
+      initAudio();
+      if (ammo <= 0) {
+        sfxDry();
+        return;
+      }
+      ammo--;
+      updateCylinder();
+      sfxShot();
+      flashAlpha = 0.85;
+      shake = 9;
+      if (navigator.vibrate) navigator.vibrate(25);
+
+      const range = Math.max(W, H) * 0.72;
+      const ex = CX + Math.cos(aimAngle) * range;
+      const ey = CY + Math.sin(aimAngle) * range;
+      tracers.push({ x1: CX, y1: CY, x2: ex, y2: ey, life: 0.09 });
+
+      // Hit closest enemy along beam ray
+      let hitIdx = -1;
+      let hitDist = Infinity;
+      const dirX = Math.cos(aimAngle);
+      const dirY = Math.sin(aimAngle);
+
+      for (let i = 0; i < enemies.length; i++) {
+        const en = enemies[i];
+        const vx = en.x - CX;
+        const vy = en.y - CY;
+        const proj = vx * dirX + vy * dirY;
+        if (proj <= 0 || proj > range) continue;
+        const perp = Math.abs(vx * (-dirY) + vy * dirX);
+        if (perp <= en.r + 12 && proj < hitDist) {
+          hitDist = proj;
+          hitIdx = i;
+        }
+      }
+
+      if (hitIdx !== -1) {
+        const en = enemies[hitIdx];
+        en.hp -= 1;
+        for (let k = 0; k < 10; k++) {
+          const a = aimAngle + (Math.random() - 0.5) * 1.1;
+          const sp = 90 + Math.random() * 190;
+          particles.push({
+            x: en.x, y: en.y,
+            vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+            life: 0.25 + Math.random() * 0.2
+          });
+        }
+        if (en.hp <= 0) {
+          enemies.splice(hitIdx, 1);
+          kills++;
+          wave = 1 + Math.floor(kills / 6);
+          killHud.textContent = `KILLS ${kills}`;
+          waveHud.textContent = `WAVE ${wave}`;
+        }
+      }
+    }
+
+    function spawnEnemy() {
+      const ang = Math.random() * Math.PI * 2;
+      const dist = Math.hypot(CX, CY) + 40;
+      const isBrute = wave >= 2 && Math.random() < 0.26;
+      enemies.push({
+        x: CX + Math.cos(ang) * dist,
+        y: CY + Math.sin(ang) * dist,
+        r: isBrute ? 20 : 14,
+        speed: (isBrute ? 32 : 46) + wave * 5 + Math.random() * 10,
+        hp: isBrute ? 2 : 1,
+        maxHp: isBrute ? 2 : 1
+      });
+    }
+
+    // Input: Drag anywhere on canvas to aim flashlight
+    let dragging = false;
+    function aimFromPoint(x, y) {
+      aimAngle = Math.atan2(y - CY, x - CX);
+    }
+    canvas.addEventListener('pointerdown', (e) => {
+      if (state !== 'play') return;
+      initAudio();
+      dragging = true;
+      aimFromPoint(e.clientX, e.clientY);
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!dragging || state !== 'play') return;
+      aimFromPoint(e.clientX, e.clientY);
+    });
+    window.addEventListener('pointerup', () => { dragging = false; });
+    window.addEventListener('pointercancel', () => { dragging = false; });
+
+    fireBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); fire(); });
+    reloadBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); reload(); });
+    startBtn.addEventListener('click', startGame);
+    restartBtn.addEventListener('click', startGame);
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === ' ') fire();
+      if (e.key === 'r' || e.key === 'R') reload();
     });
 
+    function inCone(x, y) {
+      const dx = x - CX;
+      const dy = y - CY;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 78) return true; // Inside emergency circle
+      let diff = Math.atan2(dy, dx) - aimAngle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      return Math.abs(diff) < 0.34;
+    }
+
     let last = performance.now();
-    function draw(now) {
+    function loop(now) {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
 
-      if (active && holding) {
-        listenTime += dt;
-        const needed = room <= 2 ? 1.8 : 2.8;
-        if (!unlocked && listenTime >= needed) {
-          unlocked = true;
-          clearBtn.disabled = false;
-          flagBtn.disabled = false;
-          clearBtn.classList.add('ready-clear');
-          flagBtn.classList.add('ready-flag');
+      if (state === 'play') {
+        spawnTimer -= dt;
+        if (spawnTimer <= 0) {
+          spawnEnemy();
+          spawnTimer = Math.max(0.55, 1.55 - wave * 0.12);
+        }
+
+        for (let i = enemies.length - 1; i >= 0; i--) {
+          const en = enemies[i];
+          const dx = CX - en.x;
+          const dy = CY - en.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          en.x += (dx / dist) * en.speed * dt;
+          en.y += (dy / dist) * en.speed * dt;
+          if (dist < en.r + 22) {
+            gameOver();
+            break;
+          }
         }
       }
 
-      ctx.fillStyle = '#090b0d';
-      ctx.fillRect(0, 0, W, H);
+      flashAlpha = Math.max(0, flashAlpha - dt * 6);
+      shake = Math.max(0, shake - dt * 36);
 
-      // Subtle room doorway geometry in background
-      ctx.strokeStyle = holding ? 'rgba(227,155,57,0.08)' : 'rgba(216,210,197,0.06)';
-      ctx.lineWidth = 1;
-      const dw = W * 0.42;
-      const dh = H * 0.62;
-      ctx.strokeRect((W - dw) * 0.5, (H - dh) * 0.5 - 10, dw, dh);
+      ctx.save();
+      if (shake > 0) {
+        ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+      }
 
-      // Silhouette visible mostly when NOT holding
-      if (active && !holding && silhouetteAlpha > 0) {
-        const sx = W * silhouetteX;
-        const sy = H * 0.56;
-        const r = 18 * silhouetteScale;
-        ctx.fillStyle = `rgba(0, 0, 0, ${silhouetteAlpha * 2.5})`;
+      // Base darkness
+      ctx.fillStyle = '#070709';
+      ctx.fillRect(-20, -20, W + 40, H + 40);
+
+      // Flashlight cone
+      const coneLen = Math.max(W, H) * 0.72;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(CX, CY);
+      ctx.arc(CX, CY, coneLen, aimAngle - 0.34, aimAngle + 0.34);
+      ctx.closePath();
+      const beamGrad = ctx.createRadialGradient(CX, CY, 16, CX, CY, coneLen);
+      beamGrad.addColorStop(0, `rgba(245, 224, 174, ${0.34 + flashAlpha * 0.35})`);
+      beamGrad.addColorStop(0.55, 'rgba(212, 182, 130, 0.12)');
+      beamGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = beamGrad;
+      ctx.fill();
+      ctx.restore();
+
+      // Emergency center circle
+      ctx.strokeStyle = 'rgba(212, 162, 89, 0.24)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(CX, CY, 68, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Bullet tracers
+      for (let i = tracers.length - 1; i >= 0; i--) {
+        const tr = tracers[i];
+        tr.life -= dt;
+        ctx.strokeStyle = `rgba(255, 232, 170, ${Math.max(0, tr.life * 10)})`;
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(sx, sy - r * 2.2, r * 0.72, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillRect(sx - r * 0.9, sy - r * 1.4, r * 1.8, r * 3.4);
+        ctx.moveTo(tr.x1, tr.y1);
+        ctx.lineTo(tr.x2, tr.y2);
+        ctx.stroke();
+        if (tr.life <= 0) tracers.splice(i, 1);
       }
 
-      // Live audio waveform
-      const midY = H * 0.5;
-      ctx.beginPath();
-      ctx.lineWidth = holding ? 2 : 1.2;
-      ctx.strokeStyle = holding
-        ? (isAnomaly ? 'rgba(227,155,57,0.85)' : 'rgba(216,210,197,0.75)')
-        : 'rgba(130,126,118,0.35)';
-
-      const steps = 64;
-      for (let i = 0; i <= steps; i++) {
-        const px = (W / steps) * i;
-        let amp = holding ? 5 : 1.2;
-        if (holding && isAnomaly) {
-          const pulse = Math.sin(now * (anomalyType === 1 ? 0.004 : 0.012));
-          amp += Math.max(0, pulse) * (anomalyType === 2 ? 16 : 11);
+      // Enemies (visible in light cone or emergency circle; faint eyes in darkness)
+      for (const en of enemies) {
+        const lit = inCone(en.x, en.y) || flashAlpha > 0.2;
+        if (lit) {
+          ctx.fillStyle = en.maxHp > 1 ? '#3b1e1e' : '#1b191c';
+          ctx.strokeStyle = '#d4a259';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(en.x, en.y, en.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
         }
-        const jitter = (Math.random() - 0.5) * amp * 2;
-        const wave = Math.sin(i * 0.32 + now * 0.006) * (holding ? 3.5 : 0.6);
-        const py = midY + jitter + wave;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
+        // Faint glowing eyes
+        const eyeAng = Math.atan2(CY - en.y, CX - en.x);
+        const ex1 = en.x + Math.cos(eyeAng - 0.35) * (en.r * 0.45);
+        const ey1 = en.y + Math.sin(eyeAng - 0.35) * (en.r * 0.45);
+        const ex2 = en.x + Math.cos(eyeAng + 0.35) * (en.r * 0.45);
+        const ey2 = en.y + Math.sin(eyeAng + 0.35) * (en.r * 0.45);
+        ctx.fillStyle = lit ? '#f0634e' : 'rgba(200, 70, 56, 0.32)';
+        ctx.beginPath();
+        ctx.arc(ex1, ey1, 2.2, 0, Math.PI * 2);
+        ctx.arc(ex2, ey2, 2.2, 0, Math.PI * 2);
+        ctx.fill();
       }
-      ctx.stroke();
 
-      // Subtle center crosshair
-      ctx.strokeStyle = 'rgba(216,210,197,0.08)';
-      ctx.lineWidth = 1;
+      // Particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt;
+        ctx.fillStyle = `rgba(218, 92, 72, ${Math.max(0, p.life * 2.4)})`;
+        ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+
+      // Player center + gun barrel
+      ctx.save();
+      ctx.translate(CX, CY);
+      ctx.rotate(aimAngle);
+      ctx.fillStyle = '#e6dfd2';
       ctx.beginPath();
-      ctx.moveTo(W * 0.5, 0); ctx.lineTo(W * 0.5, H);
-      ctx.stroke();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#3c3a3e';
+      ctx.fillRect(8, -3, 18, 6);
+      ctx.restore();
 
-      requestAnimationFrame(draw);
+      ctx.restore();
+      requestAnimationFrame(loop);
     }
-    requestAnimationFrame(draw);
+    requestAnimationFrame(loop);
   </script>
 </body>
 </html>
