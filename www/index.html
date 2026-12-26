@@ -86,7 +86,7 @@
 
   <div class="overlay" id="menuOverlay">
     <h1>DEAD RECKONING</h1>
-    <div class="sub">DRAG TO AIM THE BEAM. FIRE BEFORE THEY ENTER THE CIRCLE.</div>
+    <div class="sub">DRAG TO ROTATE THE BEAM. FIRE BEFORE THEY ENTER THE CIRCLE.</div>
     <div class="stats"><span id="menuBest">BEST: 0</span></div>
     <button class="start-btn" id="startBtn">PLAY</button>
   </div>
@@ -135,6 +135,14 @@
     window.addEventListener('resize', resize);
     resize();
 
+    function lockLandscape() {
+      try {
+        if (screen.orientation && screen.orientation.lock) {
+          screen.orientation.lock('landscape').catch(() => {});
+        }
+      } catch (_) {}
+    }
+
     // Procedural WebAudio
     let audioCtx = null;
     function initAudio() {
@@ -144,7 +152,6 @@
     function sfxShot() {
       if (!audioCtx) return;
       const now = audioCtx.currentTime;
-      // Punch
       const osc = audioCtx.createOscillator();
       const g = audioCtx.createGain();
       osc.type = 'sawtooth';
@@ -154,7 +161,7 @@
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
       osc.connect(g); g.connect(audioCtx.destination);
       osc.start(now); osc.stop(now + 0.18);
-      // Noise crack
+
       const buf = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.12, audioCtx.sampleRate);
       const data = buf.getChannelData(0);
       for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
@@ -240,6 +247,7 @@
     }
 
     function startGame() {
+      lockLandscape();
       initAudio();
       resetGame();
       state = 'play';
@@ -291,7 +299,6 @@
       const ey = CY + Math.sin(aimAngle) * range;
       tracers.push({ x1: CX, y1: CY, x2: ex, y2: ey, life: 0.09 });
 
-      // Hit closest enemy along beam ray
       let hitIdx = -1;
       let hitDist = Infinity;
       const dirX = Math.cos(aimAngle);
@@ -346,20 +353,30 @@
       });
     }
 
-    // Input: Drag anywhere on canvas to aim flashlight
+    // Relative torch rotation: keeps current aimAngle when touching down, then adds drag delta
     let dragging = false;
-    function aimFromPoint(x, y) {
-      aimAngle = Math.atan2(y - CY, x - CX);
+    let lastPointerAngle = 0;
+    function pointerAngle(x, y) {
+      return Math.atan2(y - CY, x - CX);
     }
+    function normalizeAngleDelta(delta) {
+      while (delta > Math.PI) delta -= Math.PI * 2;
+      while (delta < -Math.PI) delta += Math.PI * 2;
+      return delta;
+    }
+
     canvas.addEventListener('pointerdown', (e) => {
       if (state !== 'play') return;
       initAudio();
       dragging = true;
-      aimFromPoint(e.clientX, e.clientY);
+      lastPointerAngle = pointerAngle(e.clientX, e.clientY);
     });
     window.addEventListener('pointermove', (e) => {
       if (!dragging || state !== 'play') return;
-      aimFromPoint(e.clientX, e.clientY);
+      const current = pointerAngle(e.clientX, e.clientY);
+      const delta = normalizeAngleDelta(current - lastPointerAngle);
+      aimAngle += delta;
+      lastPointerAngle = current;
     });
     window.addEventListener('pointerup', () => { dragging = false; });
     window.addEventListener('pointercancel', () => { dragging = false; });
@@ -378,7 +395,7 @@
       const dx = x - CX;
       const dy = y - CY;
       const dist = Math.hypot(dx, dy);
-      if (dist < 78) return true; // Inside emergency circle
+      if (dist < 78) return true;
       let diff = Math.atan2(dy, dx) - aimAngle;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
@@ -419,11 +436,9 @@
         ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
       }
 
-      // Base darkness
       ctx.fillStyle = '#070709';
       ctx.fillRect(-20, -20, W + 40, H + 40);
 
-      // Flashlight cone
       const coneLen = Math.max(W, H) * 0.72;
       ctx.save();
       ctx.beginPath();
@@ -438,14 +453,12 @@
       ctx.fill();
       ctx.restore();
 
-      // Emergency center circle
       ctx.strokeStyle = 'rgba(212, 162, 89, 0.24)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.arc(CX, CY, 68, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Bullet tracers
       for (let i = tracers.length - 1; i >= 0; i--) {
         const tr = tracers[i];
         tr.life -= dt;
@@ -458,7 +471,6 @@
         if (tr.life <= 0) tracers.splice(i, 1);
       }
 
-      // Enemies (visible in light cone or emergency circle; faint eyes in darkness)
       for (const en of enemies) {
         const lit = inCone(en.x, en.y) || flashAlpha > 0.2;
         if (lit) {
@@ -470,7 +482,6 @@
           ctx.fill();
           ctx.stroke();
         }
-        // Faint glowing eyes
         const eyeAng = Math.atan2(CY - en.y, CX - en.x);
         const ex1 = en.x + Math.cos(eyeAng - 0.35) * (en.r * 0.45);
         const ey1 = en.y + Math.sin(eyeAng - 0.35) * (en.r * 0.45);
@@ -483,7 +494,6 @@
         ctx.fill();
       }
 
-      // Particles
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
         p.x += p.vx * dt;
@@ -494,7 +504,6 @@
         if (p.life <= 0) particles.splice(i, 1);
       }
 
-      // Player center + gun barrel
       ctx.save();
       ctx.translate(CX, CY);
       ctx.rotate(aimAngle);
