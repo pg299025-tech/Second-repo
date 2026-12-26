@@ -120,7 +120,6 @@
     const STATE = { MENU: 0, PLAY: 1, OVER: 2 };
     let state = STATE.MENU;
 
-    // Altitude: 0 = ground, 1 = upper mist ceiling
     const plane = {
       x: 0,
       alt: 0.44,
@@ -130,7 +129,7 @@
       pitch: 0
     };
 
-    let speed = 0.34;       // Slower, atmospheric base speed
+    let speed = 0.28;
     let distance = 0;
     let score = 0;
     let obstacles = [];
@@ -141,6 +140,7 @@
     let keys = { left: false, right: false, up: false };
     let camX = 0;
     let camAlt = 0.44;
+    let lastSafeLane = 0;
 
     function updateBestUI() {
       bestHud.textContent = `BEST ${bestScore}`;
@@ -158,11 +158,12 @@
       plane.pitch = 0;
       camX = 0;
       camAlt = 0.44;
-      speed = 0.34;
+      speed = 0.28;
       distance = 0;
       score = 0;
       obstacles = [];
       nextSpawnZ = 1.0;
+      lastSafeLane = 0;
       scoreHud.textContent = 'SCORE 0';
     }
 
@@ -219,140 +220,119 @@
       if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') keys.up = false;
     });
 
-    // Procedural waves with clean gaps and optional lit window-gates (no harsh red screen bar)
+    // Spawn waves in outer/flanking lanes so the center horizon stays clear and readable
     function spawnWave() {
-      const lanes = [-0.76, -0.38, 0, 0.38, 0.76];
-      const safeLane = Math.floor(Math.random() * lanes.length);
-      const hasGate = Math.random() < 0.45;
-      const gateBottom = 0.24 + Math.random() * 0.24;
+      const lanes = [-0.82, -0.44, 0, 0.44, 0.82];
+      const candidates = [0, 1, 3, 4];
+      const safeIdx = candidates[Math.floor(Math.random() * candidates.length)];
+      lastSafeLane = safeIdx;
+
+      const hasGate = Math.random() < 0.35;
+      const gateBottom = 0.25 + Math.random() * 0.20;
       const gateTop = gateBottom + 0.30;
 
       for (let i = 0; i < lanes.length; i++) {
-        if (i === safeLane && !hasGate) continue;
-        const isGate = (i === safeLane && hasGate);
-        const isTree = !isGate && Math.random() < 0.3;
-        const topAlt = isGate ? 0.92 : (0.52 + Math.random() * 0.32);
+        if (i === safeIdx && !hasGate) continue;
+        // Keep center lane mostly clear except occasional distant towers
+        if (i === 2 && Math.random() < 0.65) continue;
+
+        const isGate = (i === safeIdx && hasGate);
+        const isTree = !isGate && Math.random() < 0.32;
+        const topAlt = isGate ? 0.90 : (0.50 + Math.random() * 0.30);
 
         obstacles.push({
           x: lanes[i],
-          w: isTree ? 0.24 : 0.28,
+          w: isTree ? 0.22 : 0.26,
           topAlt,
           hasGate: isGate,
           gateBottom,
           gateTop,
-          z: 1.0,
+          z: 1.0, // 1.0 = far horizon, 0.0 = right in front of camera
           type: isTree ? 'tree' : 'tower',
           shade: Math.random()
         });
       }
     }
 
-    // Camera sits slightly behind and above the plane, looking down the corridor
+    // Far-to-near perspective: starts small at horizon (z=1), grows & drops toward bottom (z=0)
     function project(x, alt, z) {
       const horizonY = H * 0.44;
-      const clampedZ = Math.max(0.05, Math.min(1, z));
-      const depth = 1 - clampedZ;
-      // Restrained perspective curve so foreground towers stay readable
-      const scale = 0.26 + 0.95 * Math.pow(depth, 1.55);
+      const t = 1 - Math.max(0, Math.min(1, z)); // 0 at horizon, 1 at camera
+      const growth = Math.pow(t, 1.85);
 
-      const relX = x - camX * 0.55;
-      const sx = W * 0.5 + relX * (W * 0.58) * scale;
-      const groundY = horizonY + (H - horizonY) * Math.pow(depth, 0.92);
-      const sy = groundY - alt * (H * 0.42) * scale - (camAlt - 0.44) * H * 0.08 * depth;
-      return { sx, sy, scale, groundY };
+      const relX = x - camX * 0.45;
+      const sx = W * 0.5 + relX * (W * 0.52) * (0.06 + growth * 1.18);
+      const groundY = horizonY + (H - horizonY) * Math.pow(t, 1.12);
+      const heightScale = 0.05 + growth * 0.95;
+      const sy = groundY - alt * (H * 0.36) * heightScale;
+      return { sx, sy, growth, groundY };
     }
 
     function drawAtmosphere() {
       const horizonY = H * 0.44;
 
-      // Hazy dusk/morning sky
-      const sky = ctx.createLinearGradient(0, 0, 0, horizonY + 40);
+      const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
       sky.addColorStop(0, '#445d6e');
-      sky.addColorStop(0.62, '#9fb0b5');
+      sky.addColorStop(0.65, '#9fb0b5');
       sky.addColorStop(1, '#dfd6c7');
       ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, W, horizonY + 40);
+      ctx.fillRect(0, 0, W, horizonY);
 
-      // Soft distant ridge silhouettes
-      ctx.fillStyle = 'rgba(72, 92, 98, 0.45)';
-      ctx.beginPath();
-      ctx.moveTo(0, horizonY);
-      for (let i = 0; i <= 8; i++) {
-        const rx = (W / 8) * i;
-        const ry = horizonY - 16 - Math.sin(i * 1.4 + distance * 0.004) * 14;
-        ctx.lineTo(rx, ry);
-      }
-      ctx.lineTo(W, horizonY);
-      ctx.closePath();
-      ctx.fill();
-
-      // Ground valley
       const ground = ctx.createLinearGradient(0, horizonY, 0, H);
       ground.addColorStop(0, '#6e846c');
       ground.addColorStop(1, '#2c3a31');
       ctx.fillStyle = ground;
       ctx.fillRect(0, horizonY, W, H - horizonY);
 
-      // Subtle atmospheric corridor guide lines
-      ctx.strokeStyle = 'rgba(20, 18, 22, 0.35)';
-      ctx.lineWidth = 2;
-      for (const lx of [-0.95, -0.48, 0, 0.48, 0.95]) {
-        ctx.beginPath();
-        ctx.moveTo(W * 0.5 + (lx - camX * 0.25) * 48, horizonY);
-        ctx.lineTo(W * 0.5 + (lx - camX * 0.55) * W * 0.68, H);
-        ctx.stroke();
-      }
-
-      // Upper ceiling mist hint (soft, non-distracting)
-      const mist = ctx.createLinearGradient(0, 0, 0, H * 0.14);
-      mist.addColorStop(0, 'rgba(239, 231, 216, 0.26)');
-      mist.addColorStop(1, 'rgba(239, 231, 216, 0)');
-      ctx.fillStyle = mist;
-      ctx.fillRect(0, 0, W, H * 0.14);
+      // Single crisp horizon line across the whole screen
+      ctx.strokeStyle = '#121013';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(0, horizonY);
+      ctx.lineTo(W, horizonY);
+      ctx.stroke();
     }
 
     function drawObstacle(obs) {
       const base = project(obs.x, 0, obs.z);
       const top = project(obs.x, obs.topAlt, obs.z);
-      const fog = Math.max(0, Math.min(1, (obs.z - 0.12) / 0.88)); // 0 near, 1 far
+      const fog = Math.max(0, Math.min(1, obs.z));
 
-      const boxW = obs.w * W * 0.44 * base.scale;
-      const boxH = Math.max(14, base.groundY - top.sy);
+      const boxW = Math.max(6, obs.w * W * 0.38 * (0.08 + base.growth * 1.05));
+      const boxH = Math.max(10, base.groundY - top.sy);
       const left = base.sx - boxW * 0.5;
 
       ctx.save();
-      ctx.lineWidth = Math.max(1.6, 2.8 * base.scale);
-      ctx.strokeStyle = `rgba(18, 16, 19, ${0.95 - fog * 0.45})`;
+      ctx.lineWidth = Math.max(1.4, 2.6 * base.growth);
+      ctx.strokeStyle = `rgba(18, 16, 19, ${0.95 - fog * 0.4})`;
 
       if (obs.type === 'tree') {
         const trunkW = boxW * 0.28;
-        ctx.fillStyle = fog > 0.6 ? '#6a756c' : '#654935';
+        ctx.fillStyle = fog > 0.65 ? '#6a756c' : '#654935';
         ctx.fillRect(base.sx - trunkW * 0.5, base.groundY - boxH * 0.34, trunkW, boxH * 0.34);
         ctx.strokeRect(base.sx - trunkW * 0.5, base.groundY - boxH * 0.34, trunkW, boxH * 0.34);
 
-        ctx.fillStyle = fog > 0.6 ? '#768c7d' : (obs.shade > 0.5 ? '#487956' : '#386349');
+        ctx.fillStyle = fog > 0.65 ? '#768c7d' : (obs.shade > 0.5 ? '#487956' : '#386349');
         ctx.beginPath();
-        ctx.arc(base.sx, top.sy + boxH * 0.36, boxW * 0.55, 0, Math.PI * 2);
+        ctx.arc(base.sx, top.sy + boxH * 0.36, boxW * 0.54, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.restore();
         return;
       }
 
-      // Side-extruded tower for depth
-      const sideDx = -obs.x * boxW * 0.24;
-      ctx.fillStyle = fog > 0.6 ? '#8c9296' : '#58535c';
+      const sideDx = -obs.x * boxW * 0.22;
+      ctx.fillStyle = fog > 0.65 ? '#8c9296' : '#58535c';
       ctx.beginPath();
       ctx.moveTo(left + (sideDx > 0 ? boxW : 0), top.sy);
-      ctx.lineTo(left + (sideDx > 0 ? boxW : 0) + sideDx, top.sy - boxW * 0.08);
-      ctx.lineTo(left + (sideDx > 0 ? boxW : 0) + sideDx, base.groundY - boxW * 0.08);
+      ctx.lineTo(left + (sideDx > 0 ? boxW : 0) + sideDx, top.sy - boxW * 0.06);
+      ctx.lineTo(left + (sideDx > 0 ? boxW : 0) + sideDx, base.groundY - boxW * 0.06);
       ctx.lineTo(left + (sideDx > 0 ? boxW : 0), base.groundY);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Front face
-      ctx.fillStyle = fog > 0.6 ? '#a3a8ab' : (obs.shade > 0.5 ? '#8b7f7b' : '#736c75');
+      ctx.fillStyle = fog > 0.65 ? '#a3a8ab' : (obs.shade > 0.5 ? '#8b7f7b' : '#736c75');
       ctx.fillRect(left, top.sy, boxW, boxH);
       ctx.strokeRect(left, top.sy, boxW, boxH);
 
@@ -360,33 +340,31 @@
         const gBot = project(obs.x, obs.gateBottom, obs.z);
         const gTop = project(obs.x, obs.gateTop, obs.z);
         const padX = boxW * 0.18;
-        const gH = Math.max(10, gBot.sy - gTop.sy);
+        const gH = Math.max(6, gBot.sy - gTop.sy);
         ctx.fillStyle = '#f5e2a3';
         ctx.fillRect(left + padX, gTop.sy, boxW - padX * 2, gH);
         ctx.strokeRect(left + padX, gTop.sy, boxW - padX * 2, gH);
-      } else {
+      } else if (base.growth > 0.22) {
         ctx.fillStyle = `rgba(239, 231, 216, ${0.85 - fog * 0.45})`;
         const cols = 2;
-        const rows = Math.max(2, Math.floor(boxH / (26 * base.scale)));
+        const rows = Math.max(2, Math.floor(boxH / 26));
         for (let r = 1; r < rows; r++) {
           for (let c = 0; c < cols; c++) {
             const wx = left + boxW * (0.24 + c * 0.42);
             const wy = top.sy + (boxH / rows) * r;
-            ctx.fillRect(wx, wy, boxW * 0.16, Math.max(3, (boxH / rows) * 0.34));
+            ctx.fillRect(wx, wy, boxW * 0.16, Math.max(2, (boxH / rows) * 0.34));
           }
         }
       }
       ctx.restore();
     }
 
-    // Rear-view chase glider (grounded slightly below camera sightline)
     function drawChasePlane() {
-      const screenX = W * 0.5 + (plane.x - camX * 0.55) * (W * 0.38);
-      const screenY = H * 0.82 - (plane.alt - camAlt) * H * 0.24;
+      const screenX = W * 0.5 + (plane.x - camX * 0.45) * (W * 0.36);
+      const screenY = H * 0.82 - (plane.alt - camAlt) * H * 0.22;
       const size = Math.min(W, H) * 0.056;
 
-      // Ground shadow beneath the glider
-      const shadowY = Math.min(H - 18, H * 0.90);
+      const shadowY = Math.min(H - 18, H * 0.91);
       const shadowScale = Math.max(0.35, 1 - Math.abs(plane.alt - 0.25) * 0.8);
       ctx.save();
       ctx.fillStyle = 'rgba(18, 22, 24, 0.26)';
@@ -403,7 +381,6 @@
       ctx.lineWidth = 2.6;
       ctx.strokeStyle = '#121013';
 
-      // Vertical stabilizer
       ctx.fillStyle = '#c83e4d';
       ctx.beginPath();
       ctx.moveTo(0, -size * 0.82 + tilt);
@@ -413,7 +390,6 @@
       ctx.fill();
       ctx.stroke();
 
-      // Rear wings
       ctx.fillStyle = '#f6efe2';
       ctx.beginPath();
       ctx.moveTo(-size * 1.15, tilt * 0.5);
@@ -424,7 +400,6 @@
       ctx.fill();
       ctx.stroke();
 
-      // Rear fuselage
       ctx.fillStyle = '#2d262b';
       ctx.beginPath();
       ctx.ellipse(0, size * 0.12 + tilt * 0.3, size * 0.22, size * 0.18, 0, 0, Math.PI * 2);
@@ -440,8 +415,8 @@
       lastTime = now;
 
       if (state === STATE.PLAY) {
-        speed = Math.min(0.88, 0.34 + distance * 0.0009);
-        distance += speed * dt * 22;
+        speed = Math.min(0.76, 0.28 + distance * 0.00075);
+        distance += speed * dt * 20;
         score = Math.floor(distance);
         scoreHud.textContent = `SCORE ${score}`;
 
@@ -453,14 +428,13 @@
         plane.roll += (plane.vx * 0.42 - plane.roll) * Math.min(1, dt * 9);
 
         const climbing = holding || keys.up;
-        const targetValt = climbing ? 0.36 : -0.28;
+        const targetValt = climbing ? 0.34 : -0.26;
         plane.valt += (targetValt - plane.valt) * Math.min(1, dt * 4.8);
         plane.alt += plane.valt * dt;
         plane.pitch += ((climbing ? 0.8 : -0.6) - plane.pitch) * Math.min(1, dt * 6);
 
-        // Smooth camera follow behind the plane
-        camX += (plane.x - camX) * Math.min(1, dt * 5.5);
-        camAlt += (plane.alt - camAlt) * Math.min(1, dt * 3.5);
+        camX += (plane.x - camX) * Math.min(1, dt * 5.2);
+        camAlt += (plane.alt - camAlt) * Math.min(1, dt * 3.2);
 
         if (plane.alt < 0.08) gameOver('Scraped the valley floor');
         if (plane.alt > 0.92) {
@@ -468,19 +442,19 @@
           plane.valt = -0.15;
         }
 
-        nextSpawnZ -= speed * dt * 0.92;
+        nextSpawnZ -= speed * dt * 1.05;
         if (nextSpawnZ <= 0) {
           spawnWave();
-          nextSpawnZ = Math.max(0.56, 0.92 - speed * 0.22);
+          nextSpawnZ = Math.max(0.68, 1.05 - speed * 0.25);
         }
 
         for (let i = obstacles.length - 1; i >= 0; i--) {
           const obs = obstacles[i];
-          obs.z -= speed * dt * 0.68;
+          obs.z -= speed * dt * 0.62;
 
-          if (obs.z < 0.19 && obs.z > 0.05) {
+          if (obs.z < 0.16 && obs.z > 0.03) {
             const dx = Math.abs(plane.x - obs.x);
-            if (dx < obs.w * 0.42 + 0.07) {
+            if (dx < obs.w * 0.40 + 0.07) {
               const insideGate = obs.hasGate &&
                 plane.alt >= obs.gateBottom - 0.03 &&
                 plane.alt <= obs.gateTop + 0.03;
@@ -489,10 +463,10 @@
               }
             }
           }
-          if (obs.z <= -0.12) obstacles.splice(i, 1);
+          if (obs.z <= -0.18) obstacles.splice(i, 1);
         }
       } else if (state === STATE.MENU) {
-        plane.x = Math.sin(now * 0.0007) * 0.24;
+        plane.x = Math.sin(now * 0.0007) * 0.22;
         plane.alt = 0.44 + Math.cos(now * 0.0011) * 0.04;
         plane.roll = Math.cos(now * 0.0007) * 0.22;
         camX += (plane.x - camX) * 0.06;
