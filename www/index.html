@@ -3,113 +3,176 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Ink Glider — Endless Runner</title>
+  <title>STILL LINE</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; touch-action: none; user-select: none; }
-    html, body { width: 100%; height: 100%; overflow: hidden; background: #191c20; font-family: system-ui, -apple-system, sans-serif; }
+    * { box-sizing: border-box; margin: 0; padding: 0; touch-action: none; user-select: none; -webkit-user-select: none; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #08090a; color: #d8d2c5;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .app {
+      position: fixed; inset: 0; display: flex; flex-direction: column;
+      justify-content: space-between; padding: 18px 18px 26px;
+      background: radial-gradient(circle at 50% 42%, #14171a 0%, #070809 78%);
+    }
+    .scanlines {
+      pointer-events: none; position: fixed; inset: 0; z-index: 4;
+      background: repeating-linear-gradient(
+        0deg,
+        rgba(0,0,0,0) 0px,
+        rgba(0,0,0,0) 2px,
+        rgba(0,0,0,0.22) 3px
+      );
+      opacity: 0.65;
+    }
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 13px; letter-spacing: 1.5px; color: #8c8577; z-index: 2;
+    }
+    .led-wrap { display: flex; align-items: center; gap: 8px; }
+    .led {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: #3a2e1a; box-shadow: none; transition: 0.2s;
+    }
+    .led.on {
+      background: #e39b39; box-shadow: 0 0 10px rgba(227,155,57,0.85);
+    }
+    .led.alert {
+      background: #b83a3a; box-shadow: 0 0 12px rgba(184,58,58,0.9);
+    }
+    .viewport {
+      position: relative; flex: 1; margin: 16px 0;
+      border: 1px solid #24272b; border-radius: 8px;
+      background: #0b0c0e; overflow: hidden;
+    }
     canvas { display: block; width: 100%; height: 100%; }
+    .status-line {
+      position: absolute; bottom: 10px; left: 12px; right: 12px;
+      display: flex; justify-content: space-between;
+      font-size: 11px; letter-spacing: 1px; color: #6e6a61;
+      pointer-events: none;
+    }
+    .controls { display: flex; flex-direction: column; gap: 12px; z-index: 2; }
+    .listen-btn {
+      width: 100%; padding: 20px 16px;
+      border: 1px solid #35393e; border-radius: 8px;
+      background: #101215; color: #d8d2c5;
+      font-family: inherit; font-size: 15px; font-weight: 700; letter-spacing: 2px;
+      text-align: center; cursor: pointer; transition: background 0.15s, border-color 0.15s;
+    }
+    .listen-btn.holding {
+      background: #1a1610; border-color: #e39b39; color: #f5c97f;
+    }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .action-btn {
+      padding: 15px 12px; border: 1px solid #2d3136; border-radius: 8px;
+      background: #0f1113; color: #a7a093;
+      font-family: inherit; font-size: 13px; font-weight: 700; letter-spacing: 1.5px;
+      cursor: pointer; transition: opacity 0.15s, border-color 0.15s, transform 0.15s;
+    }
+    .action-btn:disabled { opacity: 0.32; cursor: default; }
+    .action-btn.ready-clear { border-color: #4f6b57; color: #b9d4bf; }
+    .action-btn.ready-flag { border-color: #7d3c3c; color: #e2a5a5; }
+    .action-btn:active:not(:disabled) { transform: scale(0.98); }
 
     .overlay {
-      position: fixed; inset: 0; display: flex; flex-direction: column;
-      align-items: center; justify-content: center; gap: 16px;
-      background: rgba(18, 21, 26, 0.52); backdrop-filter: blur(4px);
-      color: #f7f2ea; text-align: center; padding: 24px; z-index: 10;
+      position: fixed; inset: 0; z-index: 10;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: #070809; padding: 28px; text-align: center; gap: 18px;
     }
     .hidden { display: none !important; }
-    .panel {
-      border: 3px solid #121013; background: #efe7d8; color: #161317;
-      border-radius: 14px; padding: 26px 28px; width: min(360px, 92vw);
-      box-shadow: 6px 6px 0 #121013;
+    .title { font-size: 28px; letter-spacing: 6px; color: #e5dfd2; }
+    .sub { font-size: 12px; letter-spacing: 1.5px; color: #757066; max-width: 280px; line-height: 1.7; }
+    .start-btn {
+      margin-top: 8px; padding: 14px 36px;
+      border: 1px solid #e39b39; border-radius: 6px;
+      background: transparent; color: #f5c97f;
+      font-family: inherit; font-size: 13px; font-weight: 700; letter-spacing: 2.5px;
+      cursor: pointer;
     }
-    h1 { font-size: 30px; letter-spacing: 0.5px; margin-bottom: 6px; }
-    p.sub { font-size: 14px; color: #473f48; margin-bottom: 16px; }
-    .stats { display: flex; justify-content: space-around; margin: 12px 0 18px; font-weight: 700; }
-    .btn {
-      width: 100%; border: 3px solid #121013; border-radius: 10px;
-      background: #c83e4d; color: #fff8f0; font-size: 18px; font-weight: 800;
-      padding: 13px 18px; cursor: pointer; box-shadow: 4px 4px 0 #121013;
-    }
-    .btn:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 #121013; }
-
-    .hud {
-      position: fixed; top: 14px; left: 14px; right: 14px;
-      display: flex; justify-content: space-between; pointer-events: none; z-index: 5;
-    }
-    .chip {
-      border: 2.5px solid #121013; background: #efe7d8; color: #161317;
-      border-radius: 999px; padding: 6px 14px; font-weight: 800; font-size: 14px;
-      box-shadow: 3px 3px 0 #121013;
+    .blackout {
+      position: fixed; inset: 0; z-index: 20; background: #000;
+      display: flex; align-items: center; justify-content: center;
+      color: #8c2f2f; font-size: 13px; letter-spacing: 3px;
     }
   </style>
 </head>
 <body>
-  <canvas id="game"></canvas>
+  <div class="scanlines"></div>
 
-  <div class="hud">
-    <div class="chip" id="scoreHud">SCORE 0</div>
-    <div class="chip" id="bestHud">BEST 0</div>
+  <div class="app">
+    <div class="topbar">
+      <div class="led-wrap">
+        <div class="led" id="led"></div>
+        <span id="feedLabel">MIC STANDBY</span>
+      </div>
+      <span id="roomLabel">RM 01</span>
+    </div>
+
+    <div class="viewport">
+      <canvas id="scope"></canvas>
+      <div class="status-line">
+        <span id="signalText">NOISE FLOOR: LOW</span>
+        <span id="bestText">BEST: RM 01</span>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="listen-btn" id="listenBtn">HOLD TO LISTEN</button>
+      <div class="row">
+        <button class="action-btn" id="clearBtn" disabled>CLEAR</button>
+        <button class="action-btn" id="flagBtn" disabled>OCCUPIED</button>
+      </div>
+    </div>
   </div>
 
   <div class="overlay" id="menuOverlay">
-    <div class="panel">
-      <h1>INK GLIDER</h1>
-      <p class="sub">Hold to climb • Release to glide • Drag left/right</p>
-      <div class="stats"><span id="menuBest">BEST: 0</span></div>
-      <button class="btn" id="playBtn">PLAY GAME</button>
-    </div>
+    <div class="title">STILL LINE</div>
+    <div class="sub">USE HEADPHONES. HOLD TO LISTEN. DECIDE IF THE ROOM IS EMPTY.</div>
+    <button class="start-btn" id="startBtn">BEGIN SHIFT</button>
   </div>
 
-  <div class="overlay hidden" id="overOverlay">
-    <div class="panel">
-      <h1>GAME OVER</h1>
-      <p class="sub" id="crashReason">Clipped an obstacle</p>
-      <div class="stats">
-        <span id="finalScore">SCORE: 0</span>
-        <span id="finalBest">BEST: 0</span>
-      </div>
-      <button class="btn" id="restartBtn">RESTART</button>
-    </div>
+  <div class="blackout hidden" id="blackout">
+    <span id="blackoutMsg">LINK LOST</span>
   </div>
 
   <script>
-    const canvas = document.getElementById('game');
+    const canvas = document.getElementById('scope');
     const ctx = canvas.getContext('2d');
-
+    const led = document.getElementById('led');
+    const feedLabel = document.getElementById('feedLabel');
+    const roomLabel = document.getElementById('roomLabel');
+    const signalText = document.getElementById('signalText');
+    const bestText = document.getElementById('bestText');
+    const listenBtn = document.getElementById('listenBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const flagBtn = document.getElementById('flagBtn');
     const menuOverlay = document.getElementById('menuOverlay');
-    const overOverlay = document.getElementById('overOverlay');
-    const playBtn = document.getElementById('playBtn');
-    const restartBtn = document.getElementById('restartBtn');
-    const scoreHud = document.getElementById('scoreHud');
-    const bestHud = document.getElementById('bestHud');
-    const menuBest = document.getElementById('menuBest');
-    const finalScore = document.getElementById('finalScore');
-    const finalBest = document.getElementById('finalBest');
-    const crashReason = document.getElementById('crashReason');
+    const startBtn = document.getElementById('startBtn');
+    const blackout = document.getElementById('blackout');
+    const blackoutMsg = document.getElementById('blackoutMsg');
 
-    const BEST_KEY = 'ink_glider_best_v1';
-    let bestScore = Number(localStorage.getItem(BEST_KEY) || 0);
-
-    let audioCtx = null;
-    function beep(freq, dur, type = 'triangle', gainVal = 0.04) {
-      try {
-        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = type;
-        osc.frequency.value = freq;
-        gain.gain.value = gainVal;
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start();
-        osc.stop(audioCtx.currentTime + dur);
-      } catch (_) {}
-    }
+    const BEST_KEY = 'still_line_best_v1';
+    let bestRoom = Number(localStorage.getItem(BEST_KEY) || 1);
+    let room = 1;
+    let isAnomaly = false;
+    let anomalyType = 0; // 0: none, 1: breath, 2: knock/drag, 3: double pulse
+    let holding = false;
+    let listenTime = 0;
+    let unlocked = false;
+    let active = false;
+    let locked = false;
+    let releasePinged = false;
+    let silhouetteAlpha = 0;
+    let silhouetteX = 0.5;
+    let silhouetteScale = 1;
 
     let W = 0, H = 0, dpr = 1;
     function resize() {
       dpr = Math.min(window.devicePixelRatio || 1, 2);
-      W = canvas.clientWidth = window.innerWidth;
-      H = canvas.clientHeight = window.innerHeight;
+      W = canvas.clientWidth = canvas.parentElement.clientWidth;
+      H = canvas.clientHeight = canvas.parentElement.clientHeight;
       canvas.width = Math.floor(W * dpr);
       canvas.height = Math.floor(H * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -117,363 +180,317 @@
     window.addEventListener('resize', resize);
     resize();
 
-    const STATE = { MENU: 0, PLAY: 1, OVER: 2 };
-    let state = STATE.MENU;
+    // Procedural WebAudio engine
+    let audioCtx = null;
+    let masterGain = null;
+    let humOsc = null;
+    let humGain = null;
+    let noiseNode = null;
+    let noiseFilter = null;
+    let noiseGain = null;
+    let breathTimer = null;
 
-    const plane = {
-      x: 0,
-      alt: 0.44,
-      vx: 0,
-      valt: 0,
-      roll: 0,
-      pitch: 0
-    };
-
-    let speed = 0.28;
-    let distance = 0;
-    let score = 0;
-    let obstacles = [];
-    let nextSpawnZ = 1.0;
-    let holding = false;
-    let pointerActive = false;
-    let lastPointerX = 0;
-    let keys = { left: false, right: false, up: false };
-    let camX = 0;
-    let camAlt = 0.44;
-
-    function updateBestUI() {
-      bestHud.textContent = `BEST ${bestScore}`;
-      menuBest.textContent = `BEST: ${bestScore}`;
-      finalBest.textContent = `BEST: ${bestScore}`;
-    }
-    updateBestUI();
-
-    function resetGame() {
-      plane.x = 0;
-      plane.alt = 0.44;
-      plane.vx = 0;
-      plane.valt = 0;
-      plane.roll = 0;
-      plane.pitch = 0;
-      camX = 0;
-      camAlt = 0.44;
-      speed = 0.28;
-      distance = 0;
-      score = 0;
-      obstacles = [];
-      nextSpawnZ = 1.0;
-      scoreHud.textContent = 'SCORE 0';
-    }
-
-    function startGame() {
-      resetGame();
-      state = STATE.PLAY;
-      menuOverlay.classList.add('hidden');
-      overOverlay.classList.add('hidden');
-      beep(460, 0.09, 'sine', 0.04);
-    }
-
-    function gameOver(reason) {
-      if (state !== STATE.PLAY) return;
-      state = STATE.OVER;
-      holding = false;
-      pointerActive = false;
-      if (score > bestScore) {
-        bestScore = score;
-        localStorage.setItem(BEST_KEY, String(bestScore));
-      }
-      updateBestUI();
-      finalScore.textContent = `SCORE: ${score}`;
-      crashReason.textContent = reason;
-      overOverlay.classList.remove('hidden');
-      beep(150, 0.24, 'triangle', 0.06);
-    }
-
-    playBtn.addEventListener('click', startGame);
-    restartBtn.addEventListener('click', startGame);
-
-    canvas.addEventListener('pointerdown', (e) => {
-      if (state !== STATE.PLAY) return;
-      pointerActive = true;
-      holding = true;
-      lastPointerX = e.clientX;
-    });
-    window.addEventListener('pointermove', (e) => {
-      if (!pointerActive || state !== STATE.PLAY) return;
-      const dx = (e.clientX - lastPointerX) / Math.max(W * 0.35, 120);
-      lastPointerX = e.clientX;
-      plane.vx += dx * 2.0;
-    });
-    window.addEventListener('pointerup', () => { pointerActive = false; holding = false; });
-    window.addEventListener('pointercancel', () => { pointerActive = false; holding = false; });
-
-    window.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
-      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
-      if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') keys.up = true;
-    });
-    window.addEventListener('keyup', (e) => {
-      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
-      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
-      if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') keys.up = false;
-    });
-
-    // Spawn waves across ALL 5 lanes (including the center) with a single navigable gap or lit gate
-    function spawnWave() {
-      const lanes = [-0.78, -0.39, 0, 0.39, 0.78];
-      const safeIdx = Math.floor(Math.random() * lanes.length);
-      const hasGate = Math.random() < 0.42;
-      const gateBottom = 0.22 + Math.random() * 0.24;
-      const gateTop = gateBottom + 0.32;
-
-      for (let i = 0; i < lanes.length; i++) {
-        if (i === safeIdx && !hasGate) continue;
-
-        const isGate = (i === safeIdx && hasGate);
-        const isTree = !isGate && Math.random() < 0.26;
-        const topAlt = isGate ? 0.98 : (0.68 + Math.random() * 0.36);
-
-        obstacles.push({
-          x: lanes[i],
-          w: isTree ? 0.30 : 0.38,
-          topAlt,
-          hasGate: isGate,
-          gateBottom,
-          gateTop,
-          z: 1.0, // 1.0 = far horizon, 0.0 = at plane, -0.75 = passed below bottom edge
-          type: isTree ? 'tree' : 'tower',
-          shade: Math.random()
-        });
-      }
-    }
-
-    // Boosted near-camera growth so towers swell large and sweep off the bottom of the screen
-    function project(x, alt, z) {
-      const horizonY = H * 0.44;
-      const t = 1 - z; // 0 at horizon, 1 at plane, >1 passing below camera
-      const growth = Math.pow(Math.max(0.02, t), 2.15);
-
-      const relX = x - camX * 0.45;
-      const sx = W * 0.5 + relX * (W * 0.72) * (0.06 + growth * 1.95);
-      const groundY = horizonY + (H + 340 - horizonY) * Math.pow(Math.max(0, t), 1.32);
-      const heightScale = 0.05 + growth * 1.85;
-      const sy = groundY - alt * (H * 0.54) * heightScale;
-      return { sx, sy, t, growth, groundY };
-    }
-
-    function drawAtmosphere() {
-      const horizonY = H * 0.44;
-
-      const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
-      sky.addColorStop(0, '#445d6e');
-      sky.addColorStop(0.65, '#9fb0b5');
-      sky.addColorStop(1, '#dfd6c7');
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, W, horizonY);
-
-      const ground = ctx.createLinearGradient(0, horizonY, 0, H);
-      ground.addColorStop(0, '#6e846c');
-      ground.addColorStop(1, '#2c3a31');
-      ctx.fillStyle = ground;
-      ctx.fillRect(0, horizonY, W, H - horizonY);
-
-      // Single crisp horizon line
-      ctx.strokeStyle = '#121013';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(0, horizonY);
-      ctx.lineTo(W, horizonY);
-      ctx.stroke();
-    }
-
-    function drawObstacle(obs) {
-      const base = project(obs.x, 0, obs.z);
-      const top = project(obs.x, obs.topAlt, obs.z);
-      const fog = Math.max(0, Math.min(1, obs.z));
-
-      const boxW = Math.max(10, obs.w * W * 0.64 * (0.06 + base.growth * 1.9));
-      const boxH = Math.max(14, base.groundY - top.sy);
-      const left = base.sx - boxW * 0.5;
-
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(-40, 0, W + 80, H + 180);
-      ctx.clip();
-
-      ctx.lineWidth = Math.max(1.6, 3.8 * Math.min(1.8, base.growth));
-      ctx.strokeStyle = `rgba(18, 16, 19, ${0.96 - fog * 0.35})`;
-
-      if (obs.type === 'tree') {
-        const trunkW = boxW * 0.28;
-        ctx.fillStyle = fog > 0.65 ? '#6a756c' : '#654935';
-        ctx.fillRect(base.sx - trunkW * 0.5, base.groundY - boxH * 0.34, trunkW, boxH * 0.34);
-        ctx.strokeRect(base.sx - trunkW * 0.5, base.groundY - boxH * 0.34, trunkW, boxH * 0.34);
-
-        ctx.fillStyle = fog > 0.65 ? '#768c7d' : (obs.shade > 0.5 ? '#487956' : '#386349');
-        ctx.beginPath();
-        ctx.arc(base.sx, top.sy + boxH * 0.34, boxW * 0.64, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
+    function initAudio() {
+      if (audioCtx) {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
         return;
       }
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = 0.9;
+      masterGain.connect(audioCtx.destination);
 
-      // Roof cap
-      const capH = Math.max(5, boxH * 0.055);
-      ctx.fillStyle = fog > 0.65 ? '#b9bec2' : '#9c928e';
-      ctx.fillRect(left, top.sy - capH, boxW, capH);
-      ctx.strokeRect(left, top.sy - capH, boxW, capH);
+      // Room vent hum
+      humOsc = audioCtx.createOscillator();
+      humOsc.type = 'sawtooth';
+      humOsc.frequency.value = 54;
+      const humFilter = audioCtx.createBiquadFilter();
+      humFilter.type = 'lowpass';
+      humFilter.frequency.value = 120;
+      humGain = audioCtx.createGain();
+      humGain.gain.value = 0.008;
+      humOsc.connect(humFilter);
+      humFilter.connect(humGain);
+      humGain.connect(masterGain);
+      humOsc.start();
 
-      // Towering front facade
-      ctx.fillStyle = fog > 0.65 ? '#a3a8ab' : (obs.shade > 0.5 ? '#8b7f7b' : '#736c75');
-      ctx.fillRect(left, top.sy, boxW, boxH);
-      ctx.strokeRect(left, top.sy, boxW, boxH);
+      // Filtered white noise (air / static)
+      const bufSize = audioCtx.sampleRate * 2;
+      const buffer = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+      noiseNode = audioCtx.createBufferSource();
+      noiseNode.buffer = buffer;
+      noiseNode.loop = true;
+      noiseFilter = audioCtx.createBiquadFilter();
+      noiseFilter.type = 'bandpass';
+      noiseFilter.frequency.value = 600;
+      noiseFilter.Q.value = 0.8;
+      noiseGain = audioCtx.createGain();
+      noiseGain.gain.value = 0.005;
+      noiseNode.connect(noiseFilter);
+      noiseFilter.connect(noiseGain);
+      noiseGain.connect(masterGain);
+      noiseNode.start();
+    }
 
-      if (obs.hasGate) {
-        const gBot = project(obs.x, obs.gateBottom, obs.z);
-        const gTop = project(obs.x, obs.gateTop, obs.z);
-        const padX = boxW * 0.16;
-        const gH = Math.max(10, gBot.sy - gTop.sy);
-        ctx.fillStyle = '#f5e2a3';
-        ctx.fillRect(left + padX, gTop.sy, boxW - padX * 2, gH);
-        ctx.strokeRect(left + padX, gTop.sy, boxW - padX * 2, gH);
-      } else if (base.growth > 0.14) {
-        ctx.fillStyle = `rgba(239, 231, 216, ${0.9 - fog * 0.4})`;
-        const cols = 3;
-        const rows = Math.max(3, Math.floor(boxH / 38));
-        for (let r = 1; r < rows; r++) {
-          for (let c = 0; c < cols; c++) {
-            const wx = left + boxW * (0.14 + c * 0.29);
-            const wy = top.sy + (boxH / rows) * r;
-            ctx.fillRect(wx, wy, boxW * 0.16, Math.max(4, (boxH / rows) * 0.36));
-          }
+    function playAnomalyBurst() {
+      if (!audioCtx || !isAnomaly || !holding || !active) return;
+      const now = audioCtx.currentTime;
+      if (anomalyType === 1) {
+        // Low breathy swell
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(72, now);
+        osc.frequency.exponentialRampToValueAtTime(51, now + 0.75);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(0.085, now + 0.25);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.8);
+        osc.connect(g);
+        g.connect(masterGain);
+        osc.start(now);
+        osc.stop(now + 0.85);
+      } else if (anomalyType === 2) {
+        // Faint dull knock/drag
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(118, now);
+        osc.frequency.exponentialRampToValueAtTime(38, now + 0.14);
+        g.gain.setValueAtTime(0.14, now);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+        osc.connect(g);
+        g.connect(masterGain);
+        osc.start(now);
+        osc.stop(now + 0.18);
+      } else {
+        // Double heartbeat
+        for (const offset of [0, 0.22]) {
+          const osc = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(62, now + offset);
+          osc.frequency.exponentialRampToValueAtTime(34, now + offset + 0.12);
+          g.gain.setValueAtTime(0.12, now + offset);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.15);
+          osc.connect(g);
+          g.connect(masterGain);
+          osc.start(now + offset);
+          osc.stop(now + offset + 0.16);
         }
       }
-      ctx.restore();
     }
 
-    function drawChasePlane() {
-      const screenX = W * 0.5 + (plane.x - camX * 0.45) * (W * 0.36);
-      const screenY = H * 0.80 - (plane.alt - camAlt) * H * 0.22;
-      const size = Math.min(W, H) * 0.056;
-
-      const shadowY = Math.min(H - 18, H * 0.90);
-      const shadowScale = Math.max(0.35, 1 - Math.abs(plane.alt - 0.25) * 0.8);
-      ctx.save();
-      ctx.fillStyle = 'rgba(18, 22, 24, 0.26)';
-      ctx.beginPath();
-      ctx.ellipse(screenX, shadowY, size * 0.95 * shadowScale, size * 0.16 * shadowScale, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-
-      ctx.save();
-      ctx.translate(screenX, screenY);
-      ctx.rotate(plane.roll * 0.34);
-
-      const tilt = -plane.pitch * 5;
-      ctx.lineWidth = 2.6;
-      ctx.strokeStyle = '#121013';
-
-      ctx.fillStyle = '#c83e4d';
-      ctx.beginPath();
-      ctx.moveTo(0, -size * 0.82 + tilt);
-      ctx.lineTo(size * 0.15, -size * 0.08);
-      ctx.lineTo(-size * 0.15, -size * 0.08);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#f6efe2';
-      ctx.beginPath();
-      ctx.moveTo(-size * 1.15, tilt * 0.5);
-      ctx.lineTo(size * 1.15, tilt * 0.5);
-      ctx.lineTo(size * 0.32, size * 0.34);
-      ctx.lineTo(-size * 0.32, size * 0.34);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#2d262b';
-      ctx.beginPath();
-      ctx.ellipse(0, size * 0.12 + tilt * 0.3, size * 0.22, size * 0.18, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.restore();
+    function playReleaseTap() {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(185, now);
+      osc.frequency.exponentialRampToValueAtTime(60, now + 0.08);
+      g.gain.setValueAtTime(0.06, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+      osc.connect(g);
+      g.connect(masterGain);
+      osc.start(now);
+      osc.stop(now + 0.1);
     }
 
-    let lastTime = performance.now();
-    function loop(now) {
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
-      lastTime = now;
+    function formatRoom(n) {
+      return `RM ${String(n).padStart(2, '0')}`;
+    }
 
-      if (state === STATE.PLAY) {
-        speed = Math.min(0.76, 0.28 + distance * 0.0007);
-        distance += speed * dt * 20;
-        score = Math.floor(distance);
-        scoreHud.textContent = `SCORE ${score}`;
+    function setupRoom() {
+      listenTime = 0;
+      unlocked = false;
+      locked = false;
+      releasePinged = false;
+      clearBtn.disabled = true;
+      flagBtn.disabled = true;
+      clearBtn.classList.remove('ready-clear');
+      flagBtn.classList.remove('ready-flag');
+      roomLabel.textContent = formatRoom(room);
+      bestText.textContent = `BEST: ${formatRoom(bestRoom)}`;
 
-        const keySteer = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-        plane.vx += keySteer * 3.1 * dt;
-        plane.x += plane.vx * dt;
-        plane.vx *= Math.pow(0.05, dt);
-        plane.x = Math.max(-0.86, Math.min(0.86, plane.x));
-        plane.roll += (plane.vx * 0.42 - plane.roll) * Math.min(1, dt * 9);
+      const chance = room <= 2 ? 0.0 : Math.min(0.68, 0.35 + room * 0.03);
+      isAnomaly = Math.random() < chance;
+      anomalyType = isAnomaly ? (1 + Math.floor(Math.random() * 3)) : 0;
 
-        const climbing = holding || keys.up;
-        const targetValt = climbing ? 0.34 : -0.26;
-        plane.valt += (targetValt - plane.valt) * Math.min(1, dt * 4.8);
-        plane.alt += plane.valt * dt;
-        plane.pitch += ((climbing ? 0.8 : -0.6) - plane.pitch) * Math.min(1, dt * 6);
+      // Subtle silhouette appears only when NOT holding on late anomalies
+      silhouetteAlpha = (isAnomaly && room >= 5) ? 0.14 : 0;
+      silhouetteX = 0.25 + Math.random() * 0.5;
+      silhouetteScale = 0.85 + Math.min(0.75, room * 0.06);
 
-        camX += (plane.x - camX) * Math.min(1, dt * 5.2);
-        camAlt += (plane.alt - camAlt) * Math.min(1, dt * 3.2);
+      signalText.textContent = `NOISE FLOOR: ${room >= 7 ? 'ELEVATED' : 'LOW'}`;
+      if (humOsc) humOsc.frequency.value = 52 + Math.min(18, room * 1.4);
 
-        if (plane.alt < 0.08) gameOver('Scraped the valley floor');
-        if (plane.alt > 0.92) {
-          plane.alt = 0.92;
-          plane.valt = -0.15;
+      if (breathTimer) clearInterval(breathTimer);
+      breathTimer = setInterval(() => {
+        if (holding && isAnomaly && active && Math.random() < 0.72) {
+          playAnomalyBurst();
         }
+      }, anomalyType === 1 ? 1900 : anomalyType === 2 ? 2300 : 1500);
+    }
 
-        nextSpawnZ -= speed * dt * 0.98;
-        if (nextSpawnZ <= 0) {
-          spawnWave();
-          nextSpawnZ = Math.max(0.72, 1.15 - speed * 0.25);
-        }
+    function triggerBlackout(msg, resetToOne) {
+      active = false;
+      holding = false;
+      listenBtn.classList.remove('holding');
+      led.classList.remove('on');
+      led.classList.add('alert');
+      feedLabel.textContent = 'FEED SEVERED';
+      blackoutMsg.textContent = msg;
+      blackout.classList.remove('hidden');
 
-        for (let i = obstacles.length - 1; i >= 0; i--) {
-          const obs = obstacles[i];
-          obs.z -= speed * dt * 0.68;
+      if (navigator.vibrate) navigator.vibrate([120, 60, 180]);
+      if (noiseGain) noiseGain.gain.value = 0.002;
+      if (humGain) humGain.gain.value = 0.002;
 
-          if (obs.z < 0.16 && obs.z > 0.02) {
-            const dx = Math.abs(plane.x - obs.x);
-            if (dx < obs.w * 0.42 + 0.07) {
-              const insideGate = obs.hasGate &&
-                plane.alt >= obs.gateBottom - 0.03 &&
-                plane.alt <= obs.gateTop + 0.03;
-              if (!insideGate && plane.alt <= obs.topAlt) {
-                gameOver(obs.type === 'tree' ? 'Clipped the treetops' : 'Hit a tower');
-              }
-            }
+      setTimeout(() => {
+        blackout.classList.add('hidden');
+        led.classList.remove('alert');
+        feedLabel.textContent = 'MIC STANDBY';
+        if (resetToOne) room = 1;
+        active = true;
+        setupRoom();
+      }, 1350);
+    }
+
+    function handleDecision(saidOccupied) {
+      if (!active || !unlocked || locked) return;
+      locked = true;
+      const delay = room >= 5 ? 380 : 110;
+      setTimeout(() => {
+        if (saidOccupied === isAnomaly) {
+          room += 1;
+          if (room > bestRoom) {
+            bestRoom = room;
+            localStorage.setItem(BEST_KEY, String(bestRoom));
           }
-          if (obs.z <= -0.75) obstacles.splice(i, 1);
+          playReleaseTap();
+          setupRoom();
+        } else {
+          triggerBlackout(isAnomaly ? 'SOMETHING WAS INSIDE' : 'FALSE ALARM — DO NOT PANIC', false);
         }
-      } else if (state === STATE.MENU) {
-        plane.x = Math.sin(now * 0.0007) * 0.22;
-        plane.alt = 0.44 + Math.cos(now * 0.0011) * 0.04;
-        plane.roll = Math.cos(now * 0.0007) * 0.22;
-        camX += (plane.x - camX) * 0.06;
-        camAlt += (plane.alt - camAlt) * 0.06;
+      }, delay);
+    }
+
+    clearBtn.addEventListener('click', () => handleDecision(false));
+    flagBtn.addEventListener('click', () => handleDecision(true));
+
+    function startHold() {
+      if (!active) return;
+      initAudio();
+      holding = true;
+      listenBtn.classList.add('holding');
+      listenBtn.textContent = 'LISTENING...';
+      led.classList.add('on');
+      feedLabel.textContent = 'LIVE AUDIO';
+      if (humGain) humGain.gain.setTargetAtTime(0.055 + Math.min(0.05, room * 0.004), audioCtx.currentTime, 0.12);
+      if (noiseGain) noiseGain.gain.setTargetAtTime(0.028 + Math.min(0.03, room * 0.002), audioCtx.currentTime, 0.12);
+    }
+
+    function endHold() {
+      if (!holding) return;
+      holding = false;
+      listenBtn.classList.remove('holding');
+      listenBtn.textContent = 'HOLD TO LISTEN';
+      led.classList.remove('on');
+      feedLabel.textContent = 'MIC STANDBY';
+      if (humGain && audioCtx) humGain.gain.setTargetAtTime(0.006, audioCtx.currentTime, 0.1);
+      if (noiseGain && audioCtx) noiseGain.gain.setTargetAtTime(0.004, audioCtx.currentTime, 0.1);
+      if (isAnomaly && room >= 4 && !releasePinged) {
+        releasePinged = true;
+        playReleaseTap();
+      }
+    }
+
+    listenBtn.addEventListener('pointerdown', startHold);
+    window.addEventListener('pointerup', endHold);
+    window.addEventListener('pointercancel', endHold);
+
+    startBtn.addEventListener('click', () => {
+      initAudio();
+      menuOverlay.classList.add('hidden');
+      active = true;
+      setupRoom();
+    });
+
+    let last = performance.now();
+    function draw(now) {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+
+      if (active && holding) {
+        listenTime += dt;
+        const needed = room <= 2 ? 1.8 : 2.8;
+        if (!unlocked && listenTime >= needed) {
+          unlocked = true;
+          clearBtn.disabled = false;
+          flagBtn.disabled = false;
+          clearBtn.classList.add('ready-clear');
+          flagBtn.classList.add('ready-flag');
+        }
       }
 
-      drawAtmosphere();
-      const sorted = [...obstacles].sort((a, b) => b.z - a.z);
-      for (const obs of sorted) drawObstacle(obs);
-      drawChasePlane();
+      ctx.fillStyle = '#090b0d';
+      ctx.fillRect(0, 0, W, H);
 
-      requestAnimationFrame(loop);
+      // Subtle room doorway geometry in background
+      ctx.strokeStyle = holding ? 'rgba(227,155,57,0.08)' : 'rgba(216,210,197,0.06)';
+      ctx.lineWidth = 1;
+      const dw = W * 0.42;
+      const dh = H * 0.62;
+      ctx.strokeRect((W - dw) * 0.5, (H - dh) * 0.5 - 10, dw, dh);
+
+      // Silhouette visible mostly when NOT holding
+      if (active && !holding && silhouetteAlpha > 0) {
+        const sx = W * silhouetteX;
+        const sy = H * 0.56;
+        const r = 18 * silhouetteScale;
+        ctx.fillStyle = `rgba(0, 0, 0, ${silhouetteAlpha * 2.5})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy - r * 2.2, r * 0.72, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillRect(sx - r * 0.9, sy - r * 1.4, r * 1.8, r * 3.4);
+      }
+
+      // Live audio waveform
+      const midY = H * 0.5;
+      ctx.beginPath();
+      ctx.lineWidth = holding ? 2 : 1.2;
+      ctx.strokeStyle = holding
+        ? (isAnomaly ? 'rgba(227,155,57,0.85)' : 'rgba(216,210,197,0.75)')
+        : 'rgba(130,126,118,0.35)';
+
+      const steps = 64;
+      for (let i = 0; i <= steps; i++) {
+        const px = (W / steps) * i;
+        let amp = holding ? 5 : 1.2;
+        if (holding && isAnomaly) {
+          const pulse = Math.sin(now * (anomalyType === 1 ? 0.004 : 0.012));
+          amp += Math.max(0, pulse) * (anomalyType === 2 ? 16 : 11);
+        }
+        const jitter = (Math.random() - 0.5) * amp * 2;
+        const wave = Math.sin(i * 0.32 + now * 0.006) * (holding ? 3.5 : 0.6);
+        const py = midY + jitter + wave;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      // Subtle center crosshair
+      ctx.strokeStyle = 'rgba(216,210,197,0.08)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(W * 0.5, 0); ctx.lineTo(W * 0.5, H);
+      ctx.stroke();
+
+      requestAnimationFrame(draw);
     }
-    requestAnimationFrame(loop);
+    requestAnimationFrame(draw);
   </script>
 </body>
 </html>
