@@ -23,14 +23,31 @@
       border: 1px solid #3a342e; border-radius: 6px;
       padding: 6px 11px; color: #e6dfd2;
     }
-    .ammo-row {
-      position: fixed; bottom: 20px; left: 18px; right: 18px;
-      display: flex; justify-content: space-between; align-items: center;
+
+    .joy-base {
+      position: fixed; left: 22px; bottom: 22px;
+      width: 118px; height: 118px; border-radius: 50%;
+      border: 1.5px solid rgba(212, 162, 89, 0.35);
+      background: rgba(14, 14, 17, 0.55);
       z-index: 6; pointer-events: none;
     }
-    .cylinder { display: flex; gap: 7px; }
+    .joy-knob {
+      position: absolute; left: 50%; top: 50%;
+      width: 46px; height: 46px; border-radius: 50%;
+      transform: translate(-50%, -50%);
+      border: 1px solid #d4a259;
+      background: rgba(212, 162, 89, 0.28);
+      box-shadow: 0 0 12px rgba(212, 162, 89, 0.25);
+    }
+
+    .ammo-row {
+      position: fixed; bottom: 22px; right: 20px;
+      display: flex; flex-direction: column; align-items: flex-end; gap: 10px;
+      z-index: 6; pointer-events: none;
+    }
+    .cylinder { display: flex; gap: 6px; }
     .shell {
-      width: 12px; height: 22px; border-radius: 3px;
+      width: 11px; height: 20px; border-radius: 3px;
       border: 1px solid #6e5c45; background: #d4a259;
       box-shadow: 0 0 8px rgba(212,162,89,0.4);
       transition: background 0.12s, opacity 0.12s;
@@ -40,13 +57,14 @@
     }
     .btns { display: flex; gap: 10px; pointer-events: auto; }
     .ctrl-btn {
-      padding: 12px 18px; border-radius: 6px;
-      border: 1px solid #594b3b; background: rgba(18, 16, 15, 0.85);
+      padding: 13px 18px; border-radius: 6px;
+      border: 1px solid #594b3b; background: rgba(18, 16, 15, 0.88);
       color: #f0e6d2; font-family: inherit; font-size: 12px;
       font-weight: 700; letter-spacing: 1.5px; cursor: pointer;
     }
     .ctrl-btn.fire {
-      border-color: #b8423a; background: rgba(92, 22, 18, 0.85);
+      border-color: #b8423a; background: rgba(92, 22, 18, 0.9);
+      padding: 13px 22px;
     }
     .ctrl-btn:active { transform: scale(0.96); }
 
@@ -57,7 +75,7 @@
     }
     .hidden { display: none !important; }
     h1 { font-size: 28px; letter-spacing: 4px; color: #efe7d8; }
-    .sub { font-size: 12px; letter-spacing: 1.2px; color: #9c9284; max-width: 290px; line-height: 1.6; }
+    .sub { font-size: 12px; letter-spacing: 1.2px; color: #9c9284; max-width: 340px; line-height: 1.6; }
     .stats { display: flex; gap: 22px; font-size: 13px; color: #d4a259; margin: 6px 0; }
     .start-btn {
       margin-top: 8px; padding: 14px 32px; border-radius: 6px;
@@ -76,6 +94,10 @@
     <div class="chip" id="bestHud">BEST 0</div>
   </div>
 
+  <div class="joy-base" id="joyBase">
+    <div class="joy-knob" id="joyKnob"></div>
+  </div>
+
   <div class="ammo-row">
     <div class="cylinder" id="cylinder"></div>
     <div class="btns">
@@ -86,14 +108,14 @@
 
   <div class="overlay" id="menuOverlay">
     <h1>DEAD RECKONING</h1>
-    <div class="sub">DRAG TO ROTATE THE BEAM. FIRE BEFORE THEY ENTER THE CIRCLE.</div>
+    <div class="sub">LEFT STICK TO MOVE • DRAG TO ROTATE BEAM • FIRE TO KILL</div>
     <div class="stats"><span id="menuBest">BEST: 0</span></div>
     <button class="start-btn" id="startBtn">PLAY</button>
   </div>
 
   <div class="overlay hidden" id="overOverlay">
     <h1>OVERRUN</h1>
-    <div class="sub" id="overMsg">They reached the light.</div>
+    <div class="sub" id="overMsg">They caught you in the dark.</div>
     <div class="stats">
       <span id="finalKills">KILLS: 0</span>
       <span id="finalBest">BEST: 0</span>
@@ -110,6 +132,8 @@
     const cylinderEl = document.getElementById('cylinder');
     const reloadBtn = document.getElementById('reloadBtn');
     const fireBtn = document.getElementById('fireBtn');
+    const joyBase = document.getElementById('joyBase');
+    const joyKnob = document.getElementById('joyKnob');
     const menuOverlay = document.getElementById('menuOverlay');
     const overOverlay = document.getElementById('overOverlay');
     const startBtn = document.getElementById('startBtn');
@@ -121,13 +145,11 @@
     const BEST_KEY = 'dead_reckoning_best_v1';
     let bestKills = Number(localStorage.getItem(BEST_KEY) || 0);
 
-    let W = 0, H = 0, CX = 0, CY = 0, dpr = 1;
+    let W = 0, H = 0, dpr = 1;
     function resize() {
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       W = canvas.clientWidth = window.innerWidth;
       H = canvas.clientHeight = window.innerHeight;
-      CX = W * 0.5;
-      CY = H * 0.5;
       canvas.width = Math.floor(W * dpr);
       canvas.height = Math.floor(H * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -199,20 +221,26 @@
       }
     }
 
-    // Game State
+    // World & Player State
+    const ARENA_RADIUS = 920;
     const MAX_AMMO = 6;
-    let state = 'menu'; // menu | play | over
-    let aimAngle = -Math.PI * 0.5;
+    let state = 'menu';
+    const player = { x: 0, y: 0, r: 13, speed: 195 };
+    const cam = { x: 0, y: 0 };
+    let aimAngle = 0;
     let ammo = MAX_AMMO;
     let reloading = false;
     let kills = 0;
     let wave = 1;
     let flashAlpha = 0;
     let shake = 0;
-    let spawnTimer = 1.2;
+    let spawnTimer = 1.1;
     let enemies = [];
     let particles = [];
     let tracers = [];
+
+    const keys = { up: false, down: false, left: false, right: false };
+    const joy = { active: false, pointerId: null, dx: 0, dy: 0, maxR: 38 };
 
     function updateCylinder() {
       cylinderEl.innerHTML = '';
@@ -231,14 +259,20 @@
     updateCylinder();
 
     function resetGame() {
+      player.x = 0;
+      player.y = 0;
+      cam.x = 0;
+      cam.y = 0;
+      aimAngle = 0;
       ammo = MAX_AMMO;
       reloading = false;
+      reloadBtn.textContent = 'RELOAD';
       kills = 0;
       wave = 1;
       enemies = [];
       particles = [];
       tracers = [];
-      spawnTimer = 0.9;
+      spawnTimer = 0.85;
       flashAlpha = 0;
       shake = 0;
       killHud.textContent = 'KILLS 0';
@@ -291,27 +325,26 @@
       updateCylinder();
       sfxShot();
       flashAlpha = 0.85;
-      shake = 9;
+      shake = 8;
       if (navigator.vibrate) navigator.vibrate(25);
 
       const range = Math.max(W, H) * 0.72;
-      const ex = CX + Math.cos(aimAngle) * range;
-      const ey = CY + Math.sin(aimAngle) * range;
-      tracers.push({ x1: CX, y1: CY, x2: ex, y2: ey, life: 0.09 });
+      const dirX = Math.cos(aimAngle);
+      const dirY = Math.sin(aimAngle);
+      const ex = player.x + dirX * range;
+      const ey = player.y + dirY * range;
+      tracers.push({ x1: player.x, y1: player.y, x2: ex, y2: ey, life: 0.09 });
 
       let hitIdx = -1;
       let hitDist = Infinity;
-      const dirX = Math.cos(aimAngle);
-      const dirY = Math.sin(aimAngle);
-
       for (let i = 0; i < enemies.length; i++) {
         const en = enemies[i];
-        const vx = en.x - CX;
-        const vy = en.y - CY;
+        const vx = en.x - player.x;
+        const vy = en.y - player.y;
         const proj = vx * dirX + vy * dirY;
         if (proj <= 0 || proj > range) continue;
         const perp = Math.abs(vx * (-dirY) + vy * dirX);
-        if (perp <= en.r + 12 && proj < hitDist) {
+        if (perp <= en.r + 14 && proj < hitDist) {
           hitDist = proj;
           hitIdx = i;
         }
@@ -341,45 +374,101 @@
 
     function spawnEnemy() {
       const ang = Math.random() * Math.PI * 2;
-      const dist = Math.hypot(CX, CY) + 40;
+      const spawnDist = Math.max(W, H) * 0.56 + 60;
+      const ex = Math.max(-ARENA_RADIUS, Math.min(ARENA_RADIUS, player.x + Math.cos(ang) * spawnDist));
+      const ey = Math.max(-ARENA_RADIUS, Math.min(ARENA_RADIUS, player.y + Math.sin(ang) * spawnDist));
       const isBrute = wave >= 2 && Math.random() < 0.26;
       enemies.push({
-        x: CX + Math.cos(ang) * dist,
-        y: CY + Math.sin(ang) * dist,
+        x: ex, y: ey,
         r: isBrute ? 20 : 14,
-        speed: (isBrute ? 32 : 46) + wave * 5 + Math.random() * 10,
+        speed: (isBrute ? 56 : 78) + wave * 6 + Math.random() * 12,
         hp: isBrute ? 2 : 1,
         maxHp: isBrute ? 2 : 1
       });
     }
 
-    // Relative torch rotation: keeps current aimAngle when touching down, then adds drag delta
-    let dragging = false;
-    let lastPointerAngle = 0;
-    function pointerAngle(x, y) {
-      return Math.atan2(y - CY, x - CX);
-    }
-    function normalizeAngleDelta(delta) {
-      while (delta > Math.PI) delta -= Math.PI * 2;
-      while (delta < -Math.PI) delta += Math.PI * 2;
-      return delta;
+    // Left-side virtual joystick
+    function setKnob(dx, dy) {
+      joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
     }
 
-    canvas.addEventListener('pointerdown', (e) => {
+    // Relative beam rotation for non-joystick drag
+    let aimDrag = { active: false, pointerId: null, lastAngle: 0 };
+    function screenToPlayerAngle(px, py) {
+      const sx = W * 0.5 + (player.x - cam.x);
+      const sy = H * 0.5 + (player.y - cam.y);
+      return Math.atan2(py - sy, px - sx);
+    }
+    function normDelta(d) {
+      while (d > Math.PI) d -= Math.PI * 2;
+      while (d < -Math.PI) d += Math.PI * 2;
+      return d;
+    }
+
+    window.addEventListener('pointerdown', (e) => {
       if (state !== 'play') return;
       initAudio();
-      dragging = true;
-      lastPointerAngle = pointerAngle(e.clientX, e.clientY);
+
+      const rect = joyBase.getBoundingClientRect();
+      const jcx = rect.left + rect.width * 0.5;
+      const jcy = rect.top + rect.height * 0.5;
+      const distToJoy = Math.hypot(e.clientX - jcx, e.clientY - jcy);
+
+      if (!joy.active && distToJoy <= rect.width * 0.72) {
+        joy.active = true;
+        joy.pointerId = e.pointerId;
+        const dx = e.clientX - jcx;
+        const dy = e.clientY - jcy;
+        const len = Math.hypot(dx, dy) || 1;
+        const clamped = Math.min(len, joy.maxR);
+        joy.dx = (dx / len) * (clamped / joy.maxR);
+        joy.dy = (dy / len) * (clamped / joy.maxR);
+        setKnob((dx / len) * clamped, (dy / len) * clamped);
+        return;
+      }
+
+      if (!aimDrag.active && e.target !== fireBtn && e.target !== reloadBtn) {
+        aimDrag.active = true;
+        aimDrag.pointerId = e.pointerId;
+        aimDrag.lastAngle = screenToPlayerAngle(e.clientX, e.clientY);
+      }
     });
+
     window.addEventListener('pointermove', (e) => {
-      if (!dragging || state !== 'play') return;
-      const current = pointerAngle(e.clientX, e.clientY);
-      const delta = normalizeAngleDelta(current - lastPointerAngle);
-      aimAngle += delta;
-      lastPointerAngle = current;
+      if (joy.active && e.pointerId === joy.pointerId) {
+        const rect = joyBase.getBoundingClientRect();
+        const jcx = rect.left + rect.width * 0.5;
+        const jcy = rect.top + rect.height * 0.5;
+        const dx = e.clientX - jcx;
+        const dy = e.clientY - jcy;
+        const len = Math.hypot(dx, dy) || 1;
+        const clamped = Math.min(len, joy.maxR);
+        joy.dx = (dx / len) * (clamped / joy.maxR);
+        joy.dy = (dy / len) * (clamped / joy.maxR);
+        setKnob((dx / len) * clamped, (dy / len) * clamped);
+      }
+      if (aimDrag.active && e.pointerId === aimDrag.pointerId) {
+        const cur = screenToPlayerAngle(e.clientX, e.clientY);
+        aimAngle += normDelta(cur - aimDrag.lastAngle);
+        aimDrag.lastAngle = cur;
+      }
     });
-    window.addEventListener('pointerup', () => { dragging = false; });
-    window.addEventListener('pointercancel', () => { dragging = false; });
+
+    function releasePointer(e) {
+      if (joy.active && e.pointerId === joy.pointerId) {
+        joy.active = false;
+        joy.pointerId = null;
+        joy.dx = 0;
+        joy.dy = 0;
+        setKnob(0, 0);
+      }
+      if (aimDrag.active && e.pointerId === aimDrag.pointerId) {
+        aimDrag.active = false;
+        aimDrag.pointerId = null;
+      }
+    }
+    window.addEventListener('pointerup', releasePointer);
+    window.addEventListener('pointercancel', releasePointer);
 
     fireBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); fire(); });
     reloadBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); reload(); });
@@ -387,18 +476,26 @@
     restartBtn.addEventListener('click', startGame);
 
     window.addEventListener('keydown', (e) => {
+      if (e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp') keys.up = true;
+      if (e.key === 's' || e.key === 'S' || e.key === 'ArrowDown') keys.down = true;
+      if (e.key === 'a' || e.key === 'A' || e.key === 'ArrowLeft') keys.left = true;
+      if (e.key === 'd' || e.key === 'D' || e.key === 'ArrowRight') keys.right = true;
       if (e.key === ' ') fire();
       if (e.key === 'r' || e.key === 'R') reload();
     });
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp') keys.up = false;
+      if (e.key === 's' || e.key === 'S' || e.key === 'ArrowDown') keys.down = false;
+      if (e.key === 'a' || e.key === 'A' || e.key === 'ArrowLeft') keys.left = false;
+      if (e.key === 'd' || e.key === 'D' || e.key === 'ArrowRight') keys.right = false;
+    });
 
-    function inCone(x, y) {
-      const dx = x - CX;
-      const dy = y - CY;
+    function inCone(wx, wy) {
+      const dx = wx - player.x;
+      const dy = wy - player.y;
       const dist = Math.hypot(dx, dy);
-      if (dist < 78) return true;
-      let diff = Math.atan2(dy, dx) - aimAngle;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
+      if (dist < 76) return true;
+      const diff = normDelta(Math.atan2(dy, dx) - aimAngle);
       return Math.abs(diff) < 0.34;
     }
 
@@ -408,20 +505,36 @@
       last = now;
 
       if (state === 'play') {
+        let mx = joy.dx + (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+        let my = joy.dy + (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
+        const mLen = Math.hypot(mx, my);
+        if (mLen > 1) { mx /= mLen; my /= mLen; }
+
+        player.x += mx * player.speed * dt;
+        player.y += my * player.speed * dt;
+        const distFromOrigin = Math.hypot(player.x, player.y);
+        if (distFromOrigin > ARENA_RADIUS) {
+          player.x = (player.x / distFromOrigin) * ARENA_RADIUS;
+          player.y = (player.y / distFromOrigin) * ARENA_RADIUS;
+        }
+
+        cam.x += (player.x - cam.x) * Math.min(1, dt * 8);
+        cam.y += (player.y - cam.y) * Math.min(1, dt * 8);
+
         spawnTimer -= dt;
         if (spawnTimer <= 0) {
           spawnEnemy();
-          spawnTimer = Math.max(0.55, 1.55 - wave * 0.12);
+          spawnTimer = Math.max(0.55, 1.5 - wave * 0.11);
         }
 
         for (let i = enemies.length - 1; i >= 0; i--) {
           const en = enemies[i];
-          const dx = CX - en.x;
-          const dy = CY - en.y;
+          const dx = player.x - en.x;
+          const dy = player.y - en.y;
           const dist = Math.hypot(dx, dy) || 1;
           en.x += (dx / dist) * en.speed * dt;
           en.y += (dy / dist) * en.speed * dt;
-          if (dist < en.r + 22) {
+          if (dist < en.r + player.r + 3) {
             gameOver();
             break;
           }
@@ -439,13 +552,40 @@
       ctx.fillStyle = '#070709';
       ctx.fillRect(-20, -20, W + 40, H + 40);
 
-      const coneLen = Math.max(W, H) * 0.72;
+      // World-space camera transform
+      ctx.save();
+      ctx.translate(W * 0.5 - cam.x, H * 0.5 - cam.y);
+
+      // Subtle floor grid inside flashlight/arena
+      const gridStep = 90;
+      const startX = Math.floor((cam.x - W * 0.6) / gridStep) * gridStep;
+      const endX = cam.x + W * 0.6;
+      const startY = Math.floor((cam.y - H * 0.6) / gridStep) * gridStep;
+      const endY = cam.y + H * 0.6;
+      ctx.strokeStyle = 'rgba(212, 162, 89, 0.06)';
+      ctx.lineWidth = 1;
+      for (let gx = startX; gx <= endX; gx += gridStep) {
+        ctx.beginPath(); ctx.moveTo(gx, startY); ctx.lineTo(gx, endY); ctx.stroke();
+      }
+      for (let gy = startY; gy <= endY; gy += gridStep) {
+        ctx.beginPath(); ctx.moveTo(startX, gy); ctx.lineTo(endX, gy); ctx.stroke();
+      }
+
+      // Arena perimeter
+      ctx.strokeStyle = 'rgba(184, 66, 58, 0.25)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, ARENA_RADIUS, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Flashlight cone from player
+      const coneLen = Math.max(W, H) * 0.68;
       ctx.save();
       ctx.beginPath();
-      ctx.moveTo(CX, CY);
-      ctx.arc(CX, CY, coneLen, aimAngle - 0.34, aimAngle + 0.34);
+      ctx.moveTo(player.x, player.y);
+      ctx.arc(player.x, player.y, coneLen, aimAngle - 0.34, aimAngle + 0.34);
       ctx.closePath();
-      const beamGrad = ctx.createRadialGradient(CX, CY, 16, CX, CY, coneLen);
+      const beamGrad = ctx.createRadialGradient(player.x, player.y, 16, player.x, player.y, coneLen);
       beamGrad.addColorStop(0, `rgba(245, 224, 174, ${0.34 + flashAlpha * 0.35})`);
       beamGrad.addColorStop(0.55, 'rgba(212, 182, 130, 0.12)');
       beamGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
@@ -453,12 +593,14 @@
       ctx.fill();
       ctx.restore();
 
-      ctx.strokeStyle = 'rgba(212, 162, 89, 0.24)';
+      // Emergency aura
+      ctx.strokeStyle = 'rgba(212, 162, 89, 0.22)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(CX, CY, 68, 0, Math.PI * 2);
+      ctx.arc(player.x, player.y, 66, 0, Math.PI * 2);
       ctx.stroke();
 
+      // Bullet tracers
       for (let i = tracers.length - 1; i >= 0; i--) {
         const tr = tracers[i];
         tr.life -= dt;
@@ -471,6 +613,7 @@
         if (tr.life <= 0) tracers.splice(i, 1);
       }
 
+      // Enemies
       for (const en of enemies) {
         const lit = inCone(en.x, en.y) || flashAlpha > 0.2;
         if (lit) {
@@ -482,7 +625,7 @@
           ctx.fill();
           ctx.stroke();
         }
-        const eyeAng = Math.atan2(CY - en.y, CX - en.x);
+        const eyeAng = Math.atan2(player.y - en.y, player.x - en.x);
         const ex1 = en.x + Math.cos(eyeAng - 0.35) * (en.r * 0.45);
         const ey1 = en.y + Math.sin(eyeAng - 0.35) * (en.r * 0.45);
         const ex2 = en.x + Math.cos(eyeAng + 0.35) * (en.r * 0.45);
@@ -494,6 +637,7 @@
         ctx.fill();
       }
 
+      // Particles
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
         p.x += p.vx * dt;
@@ -504,17 +648,19 @@
         if (p.life <= 0) particles.splice(i, 1);
       }
 
+      // Player
       ctx.save();
-      ctx.translate(CX, CY);
+      ctx.translate(player.x, player.y);
       ctx.rotate(aimAngle);
       ctx.fillStyle = '#e6dfd2';
       ctx.beginPath();
-      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.arc(0, 0, player.r, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#3c3a3e';
       ctx.fillRect(8, -3, 18, 6);
       ctx.restore();
 
+      ctx.restore();
       ctx.restore();
       requestAnimationFrame(loop);
     }
