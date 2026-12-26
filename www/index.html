@@ -75,7 +75,7 @@
     }
     .hidden { display: none !important; }
     h1 { font-size: 28px; letter-spacing: 4px; color: #efe7d8; }
-    .sub { font-size: 12px; letter-spacing: 1.2px; color: #9c9284; max-width: 340px; line-height: 1.6; }
+    .sub { font-size: 12px; letter-spacing: 1.2px; color: #9c9284; max-width: 360px; line-height: 1.6; }
     .stats { display: flex; gap: 22px; font-size: 13px; color: #d4a259; margin: 6px 0; }
     .start-btn {
       margin-top: 8px; padding: 14px 32px; border-radius: 6px;
@@ -108,7 +108,7 @@
 
   <div class="overlay" id="menuOverlay">
     <h1>DEAD RECKONING</h1>
-    <div class="sub">LEFT STICK TO MOVE • DRAG TO ROTATE BEAM • FIRE TO KILL</div>
+    <div class="sub">LEFT STICK MOVES &amp; AIMS BEAM • DRAG TO FINE-AIM • FIRE TO KILL</div>
     <div class="stats"><span id="menuBest">BEST: 0</span></div>
     <button class="start-btn" id="startBtn">PLAY</button>
   </div>
@@ -143,13 +143,14 @@
     const finalBest = document.getElementById('finalBest');
 
     const BEST_KEY = 'dead_reckoning_best_v1';
-    let bestKills = Number(localStorage.getItem(BEST_KEY) || 0);
+    let bestKills = 0;
+    try { bestKills = Number(localStorage.getItem(BEST_KEY) || 0) || 0; } catch (_) {}
 
     let W = 0, H = 0, dpr = 1;
     function resize() {
       dpr = Math.min(window.devicePixelRatio || 1, 2);
-      W = canvas.clientWidth = window.innerWidth;
-      H = canvas.clientHeight = window.innerHeight;
+      W = Math.max(1, canvas.clientWidth || window.innerWidth);
+      H = Math.max(1, canvas.clientHeight || window.innerHeight);
       canvas.width = Math.floor(W * dpr);
       canvas.height = Math.floor(H * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -165,71 +166,101 @@
       } catch (_) {}
     }
 
-    // Procedural WebAudio
+    // Safe procedural WebAudio
     let audioCtx = null;
+    let noiseBuffer = null;
     function initAudio() {
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === 'suspended') audioCtx.resume();
+      try {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          audioCtx = new AC();
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+        if (!noiseBuffer && audioCtx) {
+          const len = Math.floor(audioCtx.sampleRate * 0.12);
+          noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+          const data = noiseBuffer.getChannelData(0);
+          for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+        }
+      } catch (_) {}
     }
-    function sfxShot() {
-      if (!audioCtx) return;
-      const now = audioCtx.currentTime;
-      const osc = audioCtx.createOscillator();
-      const g = audioCtx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(160, now);
-      osc.frequency.exponentialRampToValueAtTime(36, now + 0.14);
-      g.gain.setValueAtTime(0.28, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
-      osc.connect(g); g.connect(audioCtx.destination);
-      osc.start(now); osc.stop(now + 0.18);
 
-      const buf = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.12, audioCtx.sampleRate);
-      const data = buf.getChannelData(0);
-      for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
-      const n = audioCtx.createBufferSource();
-      n.buffer = buf;
-      const ng = audioCtx.createGain();
-      ng.gain.value = 0.2;
-      n.connect(ng); ng.connect(audioCtx.destination);
-      n.start(now);
-    }
-    function sfxDry() {
-      if (!audioCtx) return;
-      const now = audioCtx.currentTime;
-      const osc = audioCtx.createOscillator();
-      const g = audioCtx.createGain();
-      osc.type = 'square';
-      osc.frequency.setValueAtTime(720, now);
-      g.gain.setValueAtTime(0.05, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
-      osc.connect(g); g.connect(audioCtx.destination);
-      osc.start(now); osc.stop(now + 0.05);
-    }
-    function sfxReload() {
-      if (!audioCtx) return;
-      const now = audioCtx.currentTime;
-      for (let i = 0; i < 3; i++) {
+    function sfxShot() {
+      if (!audioCtx || audioCtx.state !== 'running') return;
+      try {
+        const now = audioCtx.currentTime;
         const osc = audioCtx.createOscillator();
         const g = audioCtx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(320 + i * 110, now + i * 0.11);
-        g.gain.setValueAtTime(0.08, now + i * 0.11);
-        g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.11 + 0.06);
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(160, now);
+        osc.frequency.exponentialRampToValueAtTime(36, now + 0.14);
+        g.gain.setValueAtTime(0.24, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
         osc.connect(g); g.connect(audioCtx.destination);
-        osc.start(now + i * 0.11); osc.stop(now + i * 0.11 + 0.07);
-      }
+        osc.start(now); osc.stop(now + 0.17);
+
+        if (noiseBuffer) {
+          const n = audioCtx.createBufferSource();
+          n.buffer = noiseBuffer;
+          const ng = audioCtx.createGain();
+          ng.gain.value = 0.18;
+          n.connect(ng); ng.connect(audioCtx.destination);
+          n.start(now);
+        }
+      } catch (_) {}
+    }
+
+    function sfxDry() {
+      if (!audioCtx || audioCtx.state !== 'running') return;
+      try {
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(720, now);
+        g.gain.setValueAtTime(0.05, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+        osc.connect(g); g.connect(audioCtx.destination);
+        osc.start(now); osc.stop(now + 0.05);
+      } catch (_) {}
+    }
+
+    function sfxReload() {
+      if (!audioCtx || audioCtx.state !== 'running') return;
+      try {
+        const now = audioCtx.currentTime;
+        for (let i = 0; i < 3; i++) {
+          const osc = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(320 + i * 110, now + i * 0.11);
+          g.gain.setValueAtTime(0.08, now + i * 0.11);
+          g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.11 + 0.06);
+          osc.connect(g); g.connect(audioCtx.destination);
+          osc.start(now + i * 0.11); osc.stop(now + i * 0.11 + 0.07);
+        }
+      } catch (_) {}
+    }
+
+    function safeVibrate(pattern) {
+      try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (_) {}
     }
 
     // World & Player State
     const ARENA_RADIUS = 920;
     const MAX_AMMO = 6;
+    const MAX_ENEMIES = 45;
+    const MAX_PARTICLES = 140;
+    const MAX_TRACERS = 24;
+
     let state = 'menu';
-    const player = { x: 0, y: 0, r: 13, speed: 195 };
+    const player = { x: 0, y: 0, r: 13, speed: 205 };
     const cam = { x: 0, y: 0 };
     let aimAngle = 0;
     let ammo = MAX_AMMO;
     let reloading = false;
+    let reloadTimerId = null;
     let kills = 0;
     let wave = 1;
     let flashAlpha = 0;
@@ -239,15 +270,17 @@
     let particles = [];
     let tracers = [];
 
-    const keys = { up: false, down: false, left: false, right: false };
-    const joy = { active: false, pointerId: null, dx: 0, dy: 0, maxR: 38 };
+    const shells = [];
+    for (let i = 0; i < MAX_AMMO; i++) {
+      const d = document.createElement('div');
+      d.className = 'shell';
+      cylinderEl.appendChild(d);
+      shells.push(d);
+    }
 
     function updateCylinder() {
-      cylinderEl.innerHTML = '';
       for (let i = 0; i < MAX_AMMO; i++) {
-        const d = document.createElement('div');
-        d.className = 'shell' + (i >= ammo ? ' empty' : '');
-        cylinderEl.appendChild(d);
+        shells[i].classList.toggle('empty', i >= ammo);
       }
     }
     function updateBestUI() {
@@ -258,7 +291,27 @@
     updateBestUI();
     updateCylinder();
 
+    const keys = { up: false, down: false, left: false, right: false };
+    const joy = { active: false, pointerId: null, dx: 0, dy: 0, maxR: 38 };
+    let aimDrag = { active: false, pointerId: null, lastAngle: 0 };
+
+    function setKnob(dx, dy) {
+      joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    }
+
+    function clearInputs() {
+      joy.active = false;
+      joy.pointerId = null;
+      joy.dx = 0;
+      joy.dy = 0;
+      setKnob(0, 0);
+      aimDrag.active = false;
+      aimDrag.pointerId = null;
+    }
+
     function resetGame() {
+      if (reloadTimerId) { clearTimeout(reloadTimerId); reloadTimerId = null; }
+      clearInputs();
       player.x = 0;
       player.y = 0;
       cam.x = 0;
@@ -290,15 +343,20 @@
     }
 
     function gameOver() {
+      if (state !== 'play') return;
       state = 'over';
+      if (reloadTimerId) { clearTimeout(reloadTimerId); reloadTimerId = null; }
+      reloading = false;
+      reloadBtn.textContent = 'RELOAD';
+      clearInputs();
       if (kills > bestKills) {
         bestKills = kills;
-        localStorage.setItem(BEST_KEY, String(bestKills));
+        try { localStorage.setItem(BEST_KEY, String(bestKills)); } catch (_) {}
       }
       updateBestUI();
       finalKills.textContent = `KILLS: ${kills}`;
       overOverlay.classList.remove('hidden');
-      if (navigator.vibrate) navigator.vibrate([120, 40, 180]);
+      safeVibrate([120, 40, 180]);
     }
 
     function reload() {
@@ -306,7 +364,8 @@
       reloading = true;
       reloadBtn.textContent = '...';
       sfxReload();
-      setTimeout(() => {
+      reloadTimerId = setTimeout(() => {
+        reloadTimerId = null;
         ammo = MAX_AMMO;
         reloading = false;
         reloadBtn.textContent = 'RELOAD';
@@ -326,7 +385,7 @@
       sfxShot();
       flashAlpha = 0.85;
       shake = 8;
-      if (navigator.vibrate) navigator.vibrate(25);
+      safeVibrate(25);
 
       const range = Math.max(W, H) * 0.72;
       const dirX = Math.cos(aimAngle);
@@ -334,6 +393,7 @@
       const ex = player.x + dirX * range;
       const ey = player.y + dirY * range;
       tracers.push({ x1: player.x, y1: player.y, x2: ex, y2: ey, life: 0.09 });
+      if (tracers.length > MAX_TRACERS) tracers.splice(0, tracers.length - MAX_TRACERS);
 
       let hitIdx = -1;
       let hitDist = Infinity;
@@ -362,6 +422,7 @@
             life: 0.25 + Math.random() * 0.2
           });
         }
+        if (particles.length > MAX_PARTICLES) particles.splice(0, particles.length - MAX_PARTICLES);
         if (en.hp <= 0) {
           enemies.splice(hitIdx, 1);
           kills++;
@@ -373,6 +434,7 @@
     }
 
     function spawnEnemy() {
+      if (enemies.length >= MAX_ENEMIES) return;
       const ang = Math.random() * Math.PI * 2;
       const spawnDist = Math.max(W, H) * 0.56 + 60;
       const ex = Math.max(-ARENA_RADIUS, Math.min(ARENA_RADIUS, player.x + Math.cos(ang) * spawnDist));
@@ -387,13 +449,6 @@
       });
     }
 
-    // Left-side virtual joystick
-    function setKnob(dx, dy) {
-      joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
-    }
-
-    // Relative beam rotation for non-joystick drag
-    let aimDrag = { active: false, pointerId: null, lastAngle: 0 };
     function screenToPlayerAngle(px, py) {
       const sx = W * 0.5 + (player.x - cam.x);
       const sy = H * 0.5 + (player.y - cam.y);
@@ -469,6 +524,7 @@
     }
     window.addEventListener('pointerup', releasePointer);
     window.addEventListener('pointercancel', releasePointer);
+    window.addEventListener('blur', clearInputs);
 
     fireBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); fire(); });
     reloadBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); reload(); });
@@ -501,7 +557,7 @@
 
     let last = performance.now();
     function loop(now) {
-      const dt = Math.min(0.05, (now - last) / 1000);
+      const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
       last = now;
 
       if (state === 'play') {
@@ -509,6 +565,13 @@
         let my = joy.dy + (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
         const mLen = Math.hypot(mx, my);
         if (mLen > 1) { mx /= mLen; my /= mLen; }
+
+        if (mLen > 0.14) {
+          const moveAngle = Math.atan2(my, mx);
+          // Automatically rotate the beam toward movement direction (unless fine-dragging)
+          const turnRate = aimDrag.active ? 3.5 : 14;
+          aimAngle += normDelta(moveAngle - aimAngle) * Math.min(1, dt * turnRate);
+        }
 
         player.x += mx * player.speed * dt;
         player.y += my * player.speed * dt;
@@ -552,11 +615,9 @@
       ctx.fillStyle = '#070709';
       ctx.fillRect(-20, -20, W + 40, H + 40);
 
-      // World-space camera transform
       ctx.save();
       ctx.translate(W * 0.5 - cam.x, H * 0.5 - cam.y);
 
-      // Subtle floor grid inside flashlight/arena
       const gridStep = 90;
       const startX = Math.floor((cam.x - W * 0.6) / gridStep) * gridStep;
       const endX = cam.x + W * 0.6;
@@ -571,14 +632,12 @@
         ctx.beginPath(); ctx.moveTo(startX, gy); ctx.lineTo(endX, gy); ctx.stroke();
       }
 
-      // Arena perimeter
       ctx.strokeStyle = 'rgba(184, 66, 58, 0.25)';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(0, 0, ARENA_RADIUS, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Flashlight cone from player
       const coneLen = Math.max(W, H) * 0.68;
       ctx.save();
       ctx.beginPath();
@@ -593,14 +652,12 @@
       ctx.fill();
       ctx.restore();
 
-      // Emergency aura
       ctx.strokeStyle = 'rgba(212, 162, 89, 0.22)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.arc(player.x, player.y, 66, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Bullet tracers
       for (let i = tracers.length - 1; i >= 0; i--) {
         const tr = tracers[i];
         tr.life -= dt;
@@ -613,7 +670,6 @@
         if (tr.life <= 0) tracers.splice(i, 1);
       }
 
-      // Enemies
       for (const en of enemies) {
         const lit = inCone(en.x, en.y) || flashAlpha > 0.2;
         if (lit) {
@@ -637,7 +693,6 @@
         ctx.fill();
       }
 
-      // Particles
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
         p.x += p.vx * dt;
@@ -648,7 +703,6 @@
         if (p.life <= 0) particles.splice(i, 1);
       }
 
-      // Player
       ctx.save();
       ctx.translate(player.x, player.y);
       ctx.rotate(aimAngle);
