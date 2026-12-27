@@ -254,8 +254,8 @@
     <div class="modal">
       <h1 id="modal-title">MEGA-SILHOUETTE</h1>
       <p id="modal-desc">
-        Expanding multi-wing square maze. Ninja-float jumps and double jumps stay vertical unless you hold left or right,
-        stick to walls for a slow slip, and jump straight up off the wall while left/right adjust freely.
+        Expanding multi-wing square maze. Stick to a wall and slowly slip, then jump straight up while left and right
+        control your horizontal direction freely.
       </p>
       <div class="controls-grid">
         <div class="ctrl"><strong>A / D or ← / →</strong> Directional Move</div>
@@ -659,7 +659,7 @@
         if (player.jumpBuffer > 0) player.jumpBuffer -= dt;
         if (player.coyote > 0) player.coyote -= dt;
 
-        // Left/right always adjust freely (no wall-pull mechanic)
+        // Left/right always adjust freely; jumping off a wall only launches straight up
         if (moveDir !== 0) {
           player.vx = moveDir * MOVE_SPEED;
         } else if (player.grounded) {
@@ -668,7 +668,7 @@
           player.vx *= Math.pow(0.12, dt);
         }
 
-        // Jump / Double Jump / Wall-Stick Jump (always straight up; left/right adjust independently)
+        // Jump / Double Jump / Wall-Stick Jump (always straight up; no wall-kick or wall-grab climb)
         if (player.jumpBuffer > 0) {
           if (player.grounded || player.coyote > 0) {
             player.vy = JUMP_VEL;
@@ -685,7 +685,6 @@
             player.jumpBuffer = 0;
             player.grip = Math.max(0, player.grip - 14);
             tone(345, 0.09, "triangle", 0.045);
-            spawnBurst(player.x + player.w * 0.5, player.y + player.h * 0.5, "#f2f2f2", 7);
           } else if (player.jumpsLeft > 0) {
             player.vy = DOUBLE_JUMP_VEL;
             player.jumpsLeft -= 1;
@@ -695,7 +694,7 @@
           }
         }
 
-        // Stick to wall and slowly slip (no pull mechanic)
+        // Stick to wall and slowly slip
         if (player.wallSide !== 0 && !player.grounded && player.grip > 1) {
           if (player.latchTimer > 0) {
             player.latchTimer -= dt;
